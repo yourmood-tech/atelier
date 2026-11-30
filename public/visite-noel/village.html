@@ -139,7 +139,7 @@ var v=document.getElementById("vil"),sc=document.getElementById("sc");v.addEvent
 <p>Tourne la roue et gagne un bon cadeau mood. Une chance par jour, jusqu'à Noël.</p>
 <div id="roueW"><div class="fl"></div><svg id="roueS" viewBox="-110 -110 220 220"></svg></div>
 <form id="roueF"><input id="rP" placeholder="Ton prénom" autocomplete="given-name"><input id="rM" type="email" placeholder="Ton e-mail" required autocomplete="email"><button id="rBtn" type="submit">Je tourne la roue</button><div id="roueE"></div></form>
-<div id="roueR"><p id="rTxt">Bravo, tu as gagné</p><div class="lot" id="rLot"></div><p>Ton bon arrive par e-mail. Reviens demain pour retenter ta chance.</p><button id="roueOk" type="button">Merci</button></div>
+<div id="roueR"><p id="rTxt">Bravo, tu as gagné</p><div class="lot" id="rLot"></div><p>Ton code à utiliser sur le site :</p><div id="rCode" style="font:500 22px/1 Poppins,sans-serif;letter-spacing:.14em;border:2px dashed #9e2f2f;border-radius:10px;padding:12px;margin:0 0 8px;color:#2b2d30"></div><button id="rCopie" type="button" style="border:0;background:none;color:#9e2f2f;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;margin-bottom:10px">Copier le code</button><p>Reviens demain pour retenter ta chance.</p><button id="roueOk" type="button">Merci</button></div>
 </div></div>
 <script>
 (function(){
@@ -151,7 +151,7 @@ for(var i=0;i<n;i++){var a0=(i*a-90-a/2)*Math.PI/180,a1=((i+1)*a-90-a/2)*Math.PI
 h+='<circle r="14" fill="#fff" stroke="#9e2f2f" stroke-width="3"/>';S.innerHTML=h;
 var V=document.getElementById('roueV'),rot=0;
 function ouvre(){V.classList.add('on')}function ferme(){V.classList.remove('on')}
-document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;V.onclick=function(e){if(e.target===V)ferme()};
+document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;document.getElementById('rCopie').onclick=function(){var c=document.getElementById('rCode').textContent;try{navigator.clipboard.writeText(c);this.textContent='Code copié'}catch(e){}};V.onclick=function(e){if(e.target===V)ferme()};
 document.querySelectorAll('.pc img').forEach(function(im){if(/traineau/.test(im.getAttribute('src'))){im.parentNode.classList.add('pere');im.parentNode.addEventListener('click',ouvre)}});
 var dj=null;try{dj=localStorage.getItem('roueNoel:'+new Date().toDateString())}catch(e){}
 document.getElementById('roueF').onsubmit=function(e){e.preventDefault();
@@ -161,7 +161,7 @@ document.getElementById('roueF').onsubmit=function(e){e.preventDefault();
   var idx=[];LOTS.forEach(function(v,i){if(v===d.lot)idx.push(i)});var k=idx[Math.floor(Math.random()*idx.length)];
   rot+=360*6+(360-k*a)-(rot%360)+(Math.random()*a*.6-a*.3);S.style.transform='rotate('+rot+'deg)';
   setTimeout(function(){document.getElementById('roueF').style.display='none';document.getElementById('roueR').style.display='block';
-   document.getElementById('rTxt').textContent=d.deja?'Tu as déjà joué aujourd\'hui, ton lot du jour :':'Bravo'+(p?' '+p:'')+', tu as gagné';document.getElementById('rLot').textContent='un bon de '+d.lot+'.–';
+   document.getElementById('rTxt').textContent=d.deja?'Tu as déjà joué aujourd\'hui, ton lot du jour :':'Bravo'+(p?' '+p:'')+', tu as gagné';document.getElementById('rLot').textContent='un bon de '+d.lot+'.–';document.getElementById('rCode').textContent='ROUENOEL'+d.lot;
    try{localStorage.setItem('roueNoel:'+new Date().toDateString(),'1')}catch(e){}},d.deja?600:4400);
  }).catch(function(){E.textContent='Pas de connexion, réessaie';B.disabled=false});
 };
