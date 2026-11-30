@@ -147,7 +147,7 @@ var LOTS=[5,0,10,0,15,5,0,20,10,0],COUL=['#9e2f2f','#f4efe8','#2f6b4f','#f4efe8'
 var S=document.getElementById('roueS'),n=LOTS.length,a=360/n,h='';
 for(var i=0;i<n;i++){var a0=(i*a-90-a/2)*Math.PI/180,a1=((i+1)*a-90-a/2)*Math.PI/180;
  h+='<path d="M0 0L'+(100*Math.cos(a0)).toFixed(2)+' '+(100*Math.sin(a0)).toFixed(2)+'A100 100 0 0 1 '+(100*Math.cos(a1)).toFixed(2)+' '+(100*Math.sin(a1)).toFixed(2)+'Z" fill="'+COUL[i]+'" stroke="#fff" stroke-width="1.5"/>';
- h+='<text transform="rotate('+(i*a)+') translate(0,-68)" text-anchor="middle" dominant-baseline="middle" font-family="Playfair Display,Georgia,serif" font-style="italic" font-size="'+(LOTS[i]?19:13)+'" fill="'+TXT[i]+'">'+(LOTS[i]?LOTS[i]+'.–':'Demain')+'</text>';}
+ h+='<text transform="rotate('+(i*a)+') translate(0,-58) rotate(-90)" text-anchor="middle" dominant-baseline="middle" font-family="Playfair Display,Georgia,serif" font-style="italic" font-size="'+(LOTS[i]?20:14)+'" fill="'+TXT[i]+'">'+(LOTS[i]?LOTS[i]+'.–':'Demain')+'</text>';}
 h+='<circle r="14" fill="#fff" stroke="#9e2f2f" stroke-width="3"/>';S.innerHTML=h;
 var V=document.getElementById('roueV'),rot=0;
 function ouvre(){V.classList.add('on')}function ferme(){V.classList.remove('on')}
