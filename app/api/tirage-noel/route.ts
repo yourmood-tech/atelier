@@ -16,8 +16,8 @@ export async function POST(request: Request) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return NextResponse.json({ error: "e-mail invalide" }, { status: 400 });
   const j = jour(), cle = `roue-noel:${j}`;
   try {
-    const deja = (await kv.hget(cle, mail)) as string | null;
-    if (deja) return NextResponse.json({ ok: true, deja: true, lot: JSON.parse(deja).lot, jour: j });
+    const deja = (await kv.hget(cle, mail)) as unknown;
+    if (deja) { const o = (typeof deja === "string" ? JSON.parse(deja) : deja) as { lot: number }; return NextResponse.json({ ok: true, deja: true, lot: o.lot, jour: j }); }
     const lot = tire();
     await kv.hset(cle, { [mail]: JSON.stringify({ lot, prenom, t: new Date().toISOString() }) });
     await kv.sadd("roue-noel:jours", j);
