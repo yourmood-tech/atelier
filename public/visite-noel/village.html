@@ -152,7 +152,7 @@ h+='<circle r="14" fill="#fff" stroke="#9e2f2f" stroke-width="3"/>';S.innerHTML=
 var V=document.getElementById('roueV'),rot=0;
 function ouvre(){V.classList.add('on')}function ferme(){V.classList.remove('on')}
 document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;document.getElementById('rCopie').onclick=function(){var c=document.getElementById('rCode').textContent;try{navigator.clipboard.writeText(c);this.textContent='Code copié'}catch(e){}};V.onclick=function(e){if(e.target===V)ferme()};
-document.querySelectorAll('.pc img').forEach(function(im){if(/traineau/.test(im.getAttribute('src'))){im.parentNode.classList.add('pere');im.parentNode.addEventListener('click',ouvre)}});
+document.querySelectorAll('.pc img').forEach(function(im){if(/traineau/.test(im.getAttribute('src'))){im.parentNode.classList.add('pere');im.parentNode.addEventListener('click',function(){if(window.parent!==window){window.parent.postMessage('roue-noel','*')}else{ouvre()}})}});
 var dj=null;try{dj=localStorage.getItem('roueNoel:'+new Date().toDateString())}catch(e){}
 document.getElementById('roueF').onsubmit=function(e){e.preventDefault();
  var m=document.getElementById('rM').value.trim(),p=document.getElementById('rP').value.trim(),E=document.getElementById('roueE'),B=document.getElementById('rBtn');E.textContent='';B.disabled=true;

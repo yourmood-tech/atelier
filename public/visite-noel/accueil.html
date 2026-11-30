@@ -11122,4 +11122,56 @@ function close(){bfm.querySelectorAll(".pan").forEach(function(p){p.classList.re
 bfm.querySelectorAll(".it").forEach(function(i){i.addEventListener("mouseenter",function(){close();var p=document.getElementById("p-"+i.dataset.p);if(!p)return;bfm.style.setProperty("--bfm-bas",bar.getBoundingClientRect().bottom+"px");p.style.display="flex";p.classList.add("on");i.classList.add("on");});});
 bfm.querySelectorAll(".it:not(a)").forEach(function(i){i.style.cursor="pointer";i.addEventListener("click",function(){var p=document.getElementById("p-"+i.dataset.p);var a=p&&p.querySelector("a[href]");if(a)location.href=a.href;});});bfm.addEventListener("mouseleave",close);close();})();
 (function(){var n=document.getElementById("nk-neige");for(var i=0;i<12;i++){var e=document.createElement("i"),r=Math.random(),s=r<.2?80+Math.random()*60:(r<.5?32+Math.random()*24:14+Math.random()*14);e.style.cssText="left:"+(Math.random()*100)+"%;width:"+s+"px;height:"+s*1.1+"px;opacity:"+(.88+Math.random()*.12)+";animation-duration:"+(s>70?16+Math.random()*8:10+Math.random()*10)+"s;animation-delay:-"+(Math.random()*20)+"s";var t=document.createElement("s");t.style.animationDuration=(4+Math.random()*6)+"s";if(Math.random()<.5)t.style.animationDirection="reverse";e.appendChild(t);n.appendChild(e);}for(var j=0;j<28;j++){var d=document.createElement("b"),z=2+Math.random()*3;d.style.cssText="left:"+(Math.random()*100)+"%;width:"+z+"px;height:"+z+"px;opacity:"+(.6+Math.random()*.4)+";animation-duration:"+(8+Math.random()*10)+"s;animation-delay:-"+(Math.random()*17)+"s";n.appendChild(d);}})();
+</script>
+<style>
+#roueV{position:fixed;inset:0;z-index:2147483000;background:rgba(20,30,40,.55);display:none;align-items:center;justify-content:center;padding:16px}
+#roueV.on{display:flex}
+#roueB{background:#fff;border-radius:18px;max-width:420px;width:100%;padding:26px 22px 22px;text-align:center;font-family:Poppins,sans-serif;color:#2b2d30;box-shadow:0 20px 60px rgba(0,0,0,.3);position:relative}
+#roueB h3{font:italic 400 28px/1.1 'Playfair Display',Georgia,serif;margin:0 0 4px;color:#9e2f2f}
+#roueB p{margin:0 0 14px;font-size:13px;color:#6b7178;line-height:1.5}
+#roueX{position:absolute;top:10px;right:14px;border:0;background:none;font-size:22px;color:#999;cursor:pointer}
+#roueW{position:relative;width:280px;height:280px;margin:6px auto 14px}
+#roueW svg{width:100%;height:100%;transition:transform 4.2s cubic-bezier(.17,.67,.12,1)}
+#roueW .fl{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:24px solid #2b2d30;z-index:2}
+#roueF input{width:100%;box-sizing:border-box;border:1px solid #e3e6ea;border-radius:10px;padding:11px 12px;font:inherit;font-size:14px;margin-bottom:8px}
+#roueF button,#roueOk{width:100%;border:0;border-radius:999px;padding:13px;font:inherit;font-size:14px;letter-spacing:.12em;text-transform:uppercase;background:#9e2f2f;color:#fff;cursor:pointer}
+#roueF button:disabled{opacity:.6;cursor:default}
+#roueR{display:none}
+#roueR .lot{font:italic 400 44px/1 'Playfair Display',Georgia,serif;color:#9e2f2f;margin:6px 0}
+#roueE{color:#b8232f;font-size:12px;min-height:16px;margin-top:6px}
+.pc.pere{cursor:pointer}
+</style>
+<div id="roueV" role="dialog" aria-modal="true" aria-labelledby="roueT"><div id="roueB">
+<button id="roueX" aria-label="Fermer">×</button>
+<h3 id="roueT">La roue du Père Noël</h3>
+<p>Tourne la roue et gagne un bon cadeau mood. Une chance par jour, jusqu'à Noël.</p>
+<div id="roueW"><div class="fl"></div><svg id="roueS" viewBox="-110 -110 220 220"></svg></div>
+<form id="roueF"><input id="rP" placeholder="Ton prénom" autocomplete="given-name"><input id="rM" type="email" placeholder="Ton e-mail" required autocomplete="email"><button id="rBtn" type="submit">Je tourne la roue</button><div id="roueE"></div></form>
+<div id="roueR"><p id="rTxt">Bravo, tu as gagné</p><div class="lot" id="rLot"></div><p id="rCodeT">Ton code à utiliser sur le site :</p><div id="rCode" style="font:500 22px/1 Poppins,sans-serif;letter-spacing:.14em;border:2px dashed #9e2f2f;border-radius:10px;padding:12px;margin:0 0 8px;color:#2b2d30"></div><button id="rCopie" type="button" style="border:0;background:none;color:#9e2f2f;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;margin-bottom:10px">Copier le code</button><p>Reviens demain pour retenter ta chance.</p><button id="roueOk" type="button">Merci</button></div>
+</div></div>
+<script>
+(function(){
+var LOTS=[5,0,10,0,15,5,0,20,10,0],COUL=['#9e2f2f','#f4efe8','#2f6b4f','#f4efe8','#9e2f2f','#2f6b4f','#f4efe8','#9e2f2f','#2f6b4f','#f4efe8'],TXT=['#fff','#9a8f80','#fff','#9a8f80','#fff','#fff','#9a8f80','#fff','#fff','#9a8f80'];
+var S=document.getElementById('roueS'),n=LOTS.length,a=360/n,h='';
+for(var i=0;i<n;i++){var a0=(i*a-90-a/2)*Math.PI/180,a1=((i+1)*a-90-a/2)*Math.PI/180;
+ h+='<path d="M0 0L'+(100*Math.cos(a0)).toFixed(2)+' '+(100*Math.sin(a0)).toFixed(2)+'A100 100 0 0 1 '+(100*Math.cos(a1)).toFixed(2)+' '+(100*Math.sin(a1)).toFixed(2)+'Z" fill="'+COUL[i]+'" stroke="#fff" stroke-width="1.5"/>';
+ h+='<text transform="rotate('+(i*a)+') translate(0,-58) rotate(-90)" text-anchor="middle" dominant-baseline="middle" font-family="Playfair Display,Georgia,serif" font-style="italic" font-size="'+(LOTS[i]?20:14)+'" fill="'+TXT[i]+'">'+(LOTS[i]?LOTS[i]+'.–':'Demain')+'</text>';}
+h+='<circle r="14" fill="#fff" stroke="#9e2f2f" stroke-width="3"/>';S.innerHTML=h;
+var V=document.getElementById('roueV'),rot=0;
+function ouvre(){V.classList.add('on')}function ferme(){V.classList.remove('on')}
+document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;document.getElementById('rCopie').onclick=function(){var c=document.getElementById('rCode').textContent;try{navigator.clipboard.writeText(c);this.textContent='Code copié'}catch(e){}};V.onclick=function(e){if(e.target===V)ferme()};
+window.addEventListener('message',function(e){if(e.data==='roue-noel')ouvre()});
+var dj=null;try{dj=localStorage.getItem('roueNoel:'+new Date().toDateString())}catch(e){}
+document.getElementById('roueF').onsubmit=function(e){e.preventDefault();
+ var m=document.getElementById('rM').value.trim(),p=document.getElementById('rP').value.trim(),E=document.getElementById('roueE'),B=document.getElementById('rBtn');E.textContent='';B.disabled=true;
+ fetch('/api/tirage-noel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mail:m,prenom:p})}).then(function(r){return r.json()}).then(function(d){
+  if(!d.ok){E.textContent=d.error||'Réessaie dans un instant';B.disabled=false;return}
+  var idx=[];LOTS.forEach(function(v,i){if(v===d.lot)idx.push(i)});var k=idx[Math.floor(Math.random()*idx.length)];
+  rot+=360*6+(360-k*a)-(rot%360)+(Math.random()*a*.6-a*.3);S.style.transform='rotate('+rot+'deg)';
+  setTimeout(function(){document.getElementById('roueF').style.display='none';document.getElementById('roueR').style.display='block';
+   var gagne=d.lot>0;['rCode','rCopie'].forEach(function(x){document.getElementById(x).style.display=gagne?'':'none'});document.getElementById('rCodeT').style.display=gagne?'':'none';document.getElementById('rTxt').textContent=gagne?(d.deja?'Tu as déjà joué aujourd\'hui, ton lot du jour :':'Bravo'+(p?' '+p:'')+', tu as gagné'):(d.deja?'Tu as déjà joué aujourd\'hui.':'Pas de chance aujourd\'hui'+(p?', '+p:'')+'…');document.getElementById('rLot').textContent=gagne?'un bon de '+d.lot+'.–':'Retente ta chance demain';document.getElementById('rCode').textContent=gagne?'ROUENOEL'+d.lot:'';
+   try{localStorage.setItem('roueNoel:'+new Date().toDateString(),'1')}catch(e){}},d.deja?600:4400);
+ }).catch(function(){E.textContent='Pas de connexion, réessaie';B.disabled=false});
+};
+})();
 </script></body></html>
