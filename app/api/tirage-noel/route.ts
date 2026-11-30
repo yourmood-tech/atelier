@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 import { kv } from "@vercel/kv";
 
 const CODE = "M00d2025";
-const LOTS = [ { v: 5, p: 40 }, { v: 10, p: 30 }, { v: 15, p: 20 }, { v: 20, p: 10 } ];
+const LOTS = [ { v: 0, p: 35 }, { v: 5, p: 30 }, { v: 10, p: 20 }, { v: 15, p: 10 }, { v: 20, p: 5 } ]; // 0 = « retente ta chance demain »
 const jour = (d = new Date()) => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Zurich" }).format(d);
-function tire() { let r = Math.random() * 100; for (const l of LOTS) { if ((r -= l.p) < 0) return l.v; } return 5; }
+function tire() { let r = Math.random() * 100; for (const l of LOTS) { if ((r -= l.p) < 0) return l.v; } return 0; }
 
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
