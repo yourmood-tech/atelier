@@ -165,6 +165,12 @@ export async function publier(n: number, p: Photos, productId: string) {
     { input: { id: productId, descriptionHtml: html } }
   );
   if (u.productUpdate.userErrors?.length) throw new Error(u.productUpdate.userErrors[0].message);
+  // la fiche du jour devient visible : site (Online Store) + appli mood (Superfans) — demande d'Amila 01.12
+  const pub = await gq(
+    `mutation($id:ID!,$i:[PublicationInput!]!){publishablePublish(id:$id,input:$i){userErrors{message}}}`,
+    { id: productId, i: [{ publicationId: "gid://shopify/Publication/4140144" }, { publicationId: "gid://shopify/Publication/71861895261" }] }
+  );
+  if (pub.publishablePublish.userErrors?.length) throw new Error("mise en ligne : " + pub.publishablePublish.userErrors[0].message);
 }
 
 // appelé par le réveil de minuit : toutes les cases dont le jour est arrivé, prêtes et pas encore posées
