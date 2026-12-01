@@ -49,6 +49,7 @@ export const CASES: { n: number; t: string; d: string }[] = [
 
 export type Photos = {
   sansBase?: string; avecBase?: string; portee?: string; ambiance?: string[];
+  principales?: string[]; // 3 plus belles photos d'ambiance, ajoutées aussi aux photos de la fiche (choix 01.12)
   gif?: string; gifDe?: string; // gifDe = les 2 photos qui ont servi au gif (pour le refaire si elles changent)
   publie?: string; erreur?: string;
 };
@@ -143,7 +144,7 @@ export async function publier(n: number, p: Photos, productId: string) {
   const avant = await gq(`query($id:ID!){product(id:$id){descriptionHtml media(first:50){nodes{id}}}}`, { id: productId });
   const anciens: string[] = avant.product.media.nodes.map((m: { id: string }) => m.id);
   const nom = CASES[n - 1].t;
-  const media = [p.gif, p.portee, p.sansBase, p.avecBase].filter(Boolean).map((u) => ({ originalSource: u, mediaContentType: "IMAGE", alt: nom }));
+  const media = [p.gif, p.portee, p.sansBase, p.avecBase, ...(p.principales || (p.ambiance || []).slice(0, 3))].filter(Boolean).map((u) => ({ originalSource: u, mediaContentType: "IMAGE", alt: nom }));
   const cr = await gq(
     `mutation($id:ID!,$m:[CreateMediaInput!]!){productCreateMedia(productId:$id,media:$m){media{id} mediaUserErrors{message}}}`,
     { id: productId, m: media }
