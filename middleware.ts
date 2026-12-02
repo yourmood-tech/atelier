@@ -58,7 +58,7 @@ export default auth((req) => {
   }
 
   // poste SAV (faits d'une commande) et veilleur SAV des 24 h (protégés par une clé dans la route)
-  if (pathname === "/api/sav/faits" || pathname === "/api/sav/veille") {
+  if (pathname === "/api/sav/faits" || pathname === "/api/sav/veille" || pathname === "/api/sav/tableau-blanc") {
     return;
   }
 
