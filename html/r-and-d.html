@@ -1483,6 +1483,8 @@ function reconcilierSemaine(debut){
   D.sorties.forEach(sx => {
     const sid = String(sx.id);
     if (estCoffretMois(sx.title, sx.type)) return;
+    if ((donnees.ignores || []).includes(sid)) return; // retirée à la main : ne revient pas
+    if (/stand\s*ch[aâ]teau|sp[ée]ciale\s*ch[aâ]teau/i.test(sx.title)) return; // pièces du stand Château : pas des pépites
     const lie = (donnees.produits || []).find(p => (p.shopifyIds || []).includes(sid));
     if (lie) { // déjà rangée — si elle attendait d'être mise en ligne, on note son jour de sortie
       if (!lie.dateSortie && !lie.auto) { const j = jourSuisse(sx.publishedAt); lie.dateSortie = j; if (j >= debut) { lie.date = j; lie.extraSemaine = false; } delete lie.pasEnLigne; lie.etape = Math.max(lie.etape || 1, 8); change = true; }
@@ -2410,6 +2412,8 @@ function dupliquerProduit() {
 function supprimerProduit() {
   const id = document.getElementById('produit-id').value;
   if (!confirm('Supprimer ce produit du planning ?')) return;
+  const pr = donnees.produits.find(p => p.id === id);
+  if (pr && pr.auto) donnees.ignores = [...new Set([...(donnees.ignores || []), ...(pr.shopifyIds || [])])]; // ne pas la re-ajouter toute seule
   donnees.produits = donnees.produits.filter(p => p.id !== id);
   sauverDonnees();
   fermerModal();
