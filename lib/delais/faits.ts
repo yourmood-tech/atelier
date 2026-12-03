@@ -143,7 +143,17 @@ export async function faitsCommande(numero: string | null, email: string): Promi
       if (po?.status === "RECEIVED") f.iceleaPO = null;   // bon entièrement reçu : la pièce est arrivée
       else if (po) {
         f.iceleaPO.commandeLe = po.creeLe ? jj(po.creeLe) : null;
-        if (po.arriveePrevue && toDate(jj(po.arriveePrevue)) >= now) f.iceleaPO.arriveePrevue = jj(po.arriveePrevue);
+        // date de la ligne de CHAQUE pièce Icelea de la commande sur ce bon ; une pièce sans date à venir
+        // (« to be updated » chez Icelea) → pas de date. Pièces introuvables sur le bon → date du bon.
+        const ids = await piecesIcelea(lignes);
+        const miennes = po.lignes.filter((l) => ids.has(l.variantId) && !l.recue);
+        const auj = now.toISOString().slice(0, 10);
+        let d: string | null = po.arriveePrevue;
+        if (miennes.length) {
+          const futures = miennes.map((l) => l.arrivee).filter((x): x is string => !!x && x >= auj);
+          d = futures.length === miennes.length ? futures.sort().reverse()[0] : null;
+        }
+        if (d && toDate(jj(d)) >= now) f.iceleaPO.arriveePrevue = jj(d);
       }
     } catch (e) { console.error("[délais] bon Icelea", e); }
   }
@@ -199,6 +209,19 @@ export async function faitsCommande(numero: string | null, email: string): Promi
     if (f.statut === "rien") f.statut = "expediee_partiel";
   }
   return f;
+}
+
+// pièces Icelea (ingrédients au fournisseur Icelea) des articles encore à expédier
+async function piecesIcelea(lignes: Record<string, unknown>[]): Promise<Set<number>> {
+  const ids = new Set<number>();
+  try {
+    const skus = [...new Set(lignes.filter((l) => Number(l.fulfillable_quantity ?? 0) > 0).map((l) => String(l.sku ?? "")).filter(Boolean))].slice(0, 6);
+    for (const sku of skus) {
+      const r = await recetteSouple(sku);
+      (r?.ingredients ?? []).forEach((i) => { if (/icelea/i.test(i.supplier?.name ?? "")) ids.add(i.id); });
+    }
+  } catch (e) { console.error("[délais] pièces Icelea", e); }
+  return ids;
 }
 
 // Pièces Icelea des articles encore à expédier → prochaine arrivée à venir dans TOUS les bons Icelea

@@ -467,7 +467,7 @@ export async function prochainesArriveesIcelea(variantIds: number[]): Promise<Ma
   return out;
 }
 
-export async function getPurchaseOrderByNo(orderNo: string): Promise<{ status: string; creeLe: string | null; arriveePrevue: string | null } | null> {
+export async function getPurchaseOrderByNo(orderNo: string): Promise<{ status: string; creeLe: string | null; arriveePrevue: string | null; lignes: { variantId: number; recue: boolean; arrivee: string | null }[] } | null> {
   const j = await katanaFetch(`/v1/purchase_orders?order_no=${encodeURIComponent(orderNo)}&limit=1`, { method: "GET" }) as { data?: Record<string, unknown>[] };
   const po = (j?.data ?? [])[0];
   if (!po) return null;
@@ -475,6 +475,11 @@ export async function getPurchaseOrderByNo(orderNo: string): Promise<{ status: s
     status: String(po.status ?? ""),
     creeLe: po.order_created_date ? String(po.order_created_date).slice(0, 10) : null,
     arriveePrevue: po.expected_arrival_date ? String(po.expected_arrival_date).slice(0, 10) : null,
+    // lignes du bon : Katana pousse la date du bon à la plus tardive de ses lignes → pour une pièce
+    // précise, c'est la date de SA ligne qui compte (03.12.2026, mise à jour Icelea ligne par ligne)
+    lignes: ((po.purchase_order_rows as Record<string, unknown>[]) ?? []).map((r) => ({
+      variantId: Number(r.variant_id), recue: !!r.received_date,
+      arrivee: r.arrival_date ? String(r.arrival_date).slice(0, 10) : null })),
   };
 }
 
