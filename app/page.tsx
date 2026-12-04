@@ -32,6 +32,12 @@ const sections: { id: string; title: string; summary: string; tools: Tool[] }[] 
         description: "Réimprimez le bon de fabrication d'une commande existante, par processus ou en mode complet.",
       },
       {
+        href: "/bons-manquants",
+        emoji: "➕",
+        title: "Bons manquants",
+        description: "Scannez la commande puis l'article qui n'a pas eu son bon : un bon en plus sort. Sert à trouver les règles d'impression à ajouter.",
+      },
+      {
         href: "/rassemblement",
         emoji: "🗂️",
         title: "Rassemblement",
