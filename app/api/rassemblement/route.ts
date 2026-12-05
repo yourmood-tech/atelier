@@ -67,6 +67,17 @@ export async function GET(req: NextRequest) {
 // Réponse : { ok, tag, tags } — tags = étiquettes de la commande après écriture
 export async function POST(req: NextRequest) {
   try {
+    const brut = await req.clone().json() as { orderId?: number; lineItemId?: number; parties?: { pieceId: number; n: number }[] };
+    // Pack décortiqué : { orderId, lineItemId, parties: [{ pieceId, n }] }
+    if (brut.parties) {
+      if (!brut.orderId || !brut.lineItemId || !brut.parties.length) {
+        return NextResponse.json({ ok: false, error: "orderId, lineItemId et parties requis" }, { status: 400 });
+      }
+      const pieces = brut.parties.map((p) => ({ pieceId: Number(p.pieceId), n: Math.max(0, Math.floor(Number(p.n) || 0)) }));
+      const tags = await modifierEtiquettesRassemblement(brut.orderId, brut.lineItemId, { type: "parties", pieces });
+      return NextResponse.json({ ok: true, tags });
+    }
+
     const body = await req.json() as { orderId: number; productId: number; sku?: string; lineItemId: number; n?: number; total?: number; coffretCount?: number };
     const { orderId, productId, lineItemId, n, total, coffretCount } = body;
 

@@ -574,7 +574,13 @@ async function calculerEtapesAtelier(
 export async function modifierEtiquettesRassemblement(
   orderId: number,
   lineItemId: number,
-  action: { type: "prod-ok"; tag: string; coffretCount?: number } | { type: "annuler" },
+  action:
+    | { type: "prod-ok"; tag: string; coffretCount?: number }
+    | { type: "annuler" }
+    // Pack décortiqué : n pièces « pieceId » amenées (0 = aucune) → prod-ok-part-PIECEID-N-LINEID
+    | { type: "partie"; pieceId: number; n: number }
+    // Pack décortiqué : toutes les pièces d'un coup (clic sur le titre du pack)
+    | { type: "parties"; pieces: { pieceId: number; n: number }[] },
 ): Promise<string[]> {
   const current = await shopifyFetch(`/orders/${orderId}.json?fields=id,tags`);
   const existing: string[] = ((current.order.tags as string) ?? "").split(",").map((t: string) => t.trim()).filter(Boolean);
@@ -582,6 +588,14 @@ export async function modifierEtiquettesRassemblement(
   let next: string[];
   if (action.type === "annuler") {
     next = existing.filter((t) => !(t.startsWith("prod-ok-") && t.endsWith(suffixe)));
+  } else if (action.type === "partie" || action.type === "parties") {
+    const pieces = action.type === "partie" ? [{ pieceId: action.pieceId, n: action.n }] : action.pieces;
+    next = existing;
+    for (const { pieceId, n } of pieces) {
+      const prefix = `prod-ok-part-${pieceId}-`;
+      next = next.filter((t) => !(t.startsWith(prefix) && t.endsWith(suffixe)));
+      if (n > 0) next.push(`${prefix}${n}${suffixe}`);
+    }
   } else {
     // Coffret : on ne garde que le dernier « N sur TOTAL » de la ligne
     const estCoffret = /^prod-ok-\d+-sur-\d+-/.test(action.tag);

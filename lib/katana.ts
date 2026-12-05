@@ -1050,3 +1050,49 @@ export async function searchTreatmentMaterials(query: string, supplierIds: numbe
     .sort((a, b) => (a.sku ?? "").localeCompare(b.sku ?? "", "fr", { numeric: true }))
     .slice(0, limit);
 }
+
+// ── Rassemblement : contenu d'un pack / coffret ───────────────────────────────
+// Lit la recette Katana de la variante vendue (référence Shopify = référence Katana)
+// et rend une ligne par pièce différente. null si pas de recette.
+export type PiecePack = { id: number; nom: string; details: string; quantite: number };
+
+export async function contenuPack(sku: string): Promise<PiecePack[] | null> {
+  const v = ((await katanaFetch(`/v1/variants?sku=${encodeURIComponent(sku)}&limit=3`, { method: "GET" })) as { data?: Record<string, unknown>[] })?.data?.[0];
+  const productId = v?.product_id as number | undefined;
+  if (!v || !productId) return null;
+  const lignes: Record<string, unknown>[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const res = (await katanaFetch(`/v1/recipes?product_id=${productId}&limit=250&page=${page}`, { method: "GET" })) as { data?: Record<string, unknown>[] };
+    const lot = res?.data ?? [];
+    lignes.push(...lot.filter((r) => Number(r.product_variant_id) === Number(v.id)));
+    if (lot.length < 250) break;
+  }
+  if (!lignes.length) return null;
+
+  // Même pièce sur plusieurs lignes de recette → additionnée
+  const parPiece = new Map<number, number>();
+  for (const r of lignes) {
+    const id = Number(r.ingredient_variant_id);
+    parPiece.set(id, (parPiece.get(id) ?? 0) + (Number(r.quantity) || 1));
+  }
+  const noms = new Map<string, Promise<string>>();
+  const nomDe = (cle: string, chemin: string) => {
+    if (!noms.has(cle)) noms.set(cle, (katanaFetch(chemin, { method: "GET" }) as Promise<Record<string, unknown>>).then((x) => (x.name as string) ?? "").catch(() => ""));
+    return noms.get(cle)!;
+  };
+  return Promise.all(
+    [...parPiece].map(async ([id, quantite]) => {
+      try {
+        const iv = (await katanaFetch(`/v1/variants/${id}`, { method: "GET" })) as Record<string, unknown>;
+        const matId = iv.material_id as number | null, prodId = iv.product_id as number | null;
+        const nom = matId ? await nomDe(`m${matId}`, `/v1/materials/${matId}`)
+          : prodId ? await nomDe(`p${prodId}`, `/v1/products/${prodId}`) : "";
+        const attrs = ((iv.config_attributes as { config_name: string; config_value: string }[] | undefined) ?? [])
+          .map((a) => (a.config_name.toLowerCase() === "taille" ? `taille ${a.config_value}` : a.config_value));
+        return { id, nom: nom || (iv.sku as string) || `pièce ${id}`, details: attrs.join(" · "), quantite };
+      } catch {
+        return { id, nom: `pièce ${id}`, details: "", quantite };
+      }
+    }),
+  );
+}

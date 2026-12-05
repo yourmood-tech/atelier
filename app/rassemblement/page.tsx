@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { OrderFulfillmentData, FulfillmentLineItemData } from "@/lib/types";
+import type { PiecePack } from "@/lib/katana";
 
 type Phase = "order" | "items" | "coffret-count" | "disambiguate" | "submitting" | "error";
 
@@ -34,6 +35,23 @@ function skuKey(sku: string): string {
 function isCoffret(title: string) {
   const t = title.toLowerCase();
   return t.includes("pack") || t.startsWith("coffret");
+}
+
+// Lignes qui peuvent être un pack / coffret / bague complète : on lit leur
+// recette Katana pour les décortiquer (seulement si elle compte ≥ 2 pièces).
+function peutEtrePack(li: FulfillmentLineItemData): boolean {
+  return /pack|coffret|bague compl|bague mood/i.test(li.title)
+    || /^(CO|COF|COFFRET|PACK|PAKC|BOX|STARTERPACK|2MINI)-/i.test(li.sku);
+}
+
+// Pièces amenées par pack : clé « lineItemId:pieceId » → nombre (tags prod-ok-part-PIECE-N-LINE)
+function parsePartStates(tags: string[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const t of tags) {
+    const r = t.match(/^prod-ok-part-(\d+)-(\d+)-(\d+)$/);
+    if (r) m.set(`${r[3]}:${r[1]}`, Number(r[2]));
+  }
+  return m;
 }
 
 // Nombre d'éléments par coffret, relu dans les étiquettes coffret-count-LINEID-N
@@ -113,6 +131,15 @@ export default function RassemblementPage() {
   const [pendingMatches, setPendingMatches] = useState<FulfillmentLineItemData[]>([]);
   const [message, setMessage] = useState("");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  // Packs décortiqués : lineItemId → pièces (recette Katana) ; parties = pièces amenées
+  const [contenus, setContenus] = useState<Record<string, PiecePack[]>>({});
+  const [contenusEnCours, setContenusEnCours] = useState<Set<string>>(new Set());
+  const [parties, setParties] = useState<Map<string, number>>(new Map());
+  const orderRef = useRef<OrderFulfillmentData | null>(null);
+  // Les clics sur les pièces s'enregistrent l'un après l'autre (jamais deux
+  // écritures en même temps sur la même commande), sans faire attendre l'écran.
+  const fileRef = useRef<Promise<void>>(Promise.resolve());
+  const enAttenteRef = useRef(0);
 
   // Coffret count prompt state
   const [pendingProduct, setPendingProduct] = useState<FulfillmentLineItemData | null>(null);
@@ -124,6 +151,7 @@ export default function RassemblementPage() {
   const coffretReadyRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setHistory(loadHistory()); }, []);
+  useEffect(() => { orderRef.current = order; }, [order]);
 
   useEffect(() => {
     if (phase !== "coffret-count") {
@@ -162,8 +190,12 @@ export default function RassemblementPage() {
       setHistory(updated.slice(0, 3));
 
       setOrder(json.data);
+      orderRef.current = json.data;
       setCoffretCounts(countsFromTags(json.data.tags, json.data.lineItems));
       setProdStates(parseProdStates(json.data.tags, json.data.lineItems));
+      setParties(parsePartStates(json.data.tags));
+      setContenus({});
+      void chargerContenus(json.data);
       setMessage("");
       setPhase("items");
     } catch (err) {
@@ -178,13 +210,77 @@ export default function RassemblementPage() {
     }
   }
 
+  // Contenu des packs : chargé à côté, la commande s'affiche tout de suite
+  async function chargerContenus(o: OrderFulfillmentData) {
+    const lignes = o.lineItems.filter(li => li.fulfillmentStatus !== "fulfilled" && li.sku && peutEtrePack(li));
+    if (!lignes.length) { setContenusEnCours(new Set()); return; }
+    setContenusEnCours(new Set(lignes.map(li => String(li.lineItemId))));
+    try {
+      const skus = [...new Set(lignes.map(li => li.sku))];
+      const res = await fetch(`/api/rassemblement/contenu?skus=${encodeURIComponent(skus.join(","))}`);
+      const json = await res.json() as { ok: boolean; contenus?: Record<string, PiecePack[] | null> };
+      if (orderRef.current?.orderId !== o.orderId) return;
+      const trouves: Record<string, PiecePack[]> = {};
+      for (const li of lignes) {
+        const pieces = json.contenus?.[li.sku];
+        if (pieces && pieces.reduce((n, p) => n + p.quantite, 0) >= 2) trouves[String(li.lineItemId)] = pieces;
+      }
+      setContenus(trouves);
+    } catch { /* pas de contenu : la ligne reste comme avant */ }
+    finally { if (orderRef.current?.orderId === o.orderId) setContenusEnCours(new Set()); }
+  }
+
+  // Pièces d'un pack amenées : l'écran change tout de suite, l'enregistrement suit
+  function noterPieces(item: FulfillmentLineItemData, pieces: { pieceId: number; n: number }[]) {
+    const o = orderRef.current;
+    if (!o) return;
+    setParties(prev => {
+      const next = new Map(prev);
+      for (const p of pieces) next.set(`${item.lineItemId}:${p.pieceId}`, p.n);
+      return next;
+    });
+    enAttenteRef.current++;
+    fileRef.current = fileRef.current.then(async () => {
+      try {
+        const res = await fetch("/api/rassemblement", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: o.orderId, lineItemId: item.lineItemId, parties: pieces }),
+        });
+        const json = await res.json() as { ok: boolean; tags?: string[]; error?: string };
+        if (!json.ok) throw new Error(json.error ?? "Erreur Shopify");
+        enAttenteRef.current--;
+        // Dernier clic enregistré → l'écran se recale sur ce qui est vraiment sauvé
+        if (enAttenteRef.current === 0 && json.tags && orderRef.current?.orderId === o.orderId) appliquerTags(json.tags);
+      } catch (err) {
+        enAttenteRef.current--;
+        setMessage(`Pièce NON enregistrée (${err instanceof Error ? err.message : "erreur"}) — rescanne la commande`);
+      }
+    });
+  }
+
+  function cliquerPiece(item: FulfillmentLineItemData, piece: PiecePack) {
+    const besoin = piece.quantite * item.quantity;
+    const actuel = parties.get(`${item.lineItemId}:${piece.id}`) ?? 0;
+    noterPieces(item, [{ pieceId: piece.id, n: actuel >= besoin ? 0 : actuel + 1 }]);
+  }
+
+  function cliquerPack(item: FulfillmentLineItemData, pieces: PiecePack[]) {
+    const complet = pieces.every(p => (parties.get(`${item.lineItemId}:${p.id}`) ?? 0) >= p.quantite * item.quantity);
+    noterPieces(item, pieces.map(p => ({ pieceId: p.id, n: complet ? 0 : p.quantite * item.quantity })));
+  }
+
   // Après chaque enregistrement : l'écran se recale sur les étiquettes réellement
   // écrites dans Shopify (plus d'écart entre ce qu'on voit et ce qui est sauvé).
   function appliquerTags(tags: string[] | undefined) {
-    if (!order || !tags) return;
-    setOrder({ ...order, tags });
-    setCoffretCounts(countsFromTags(tags, order.lineItems));
-    setProdStates(parseProdStates(tags, order.lineItems));
+    const o = orderRef.current;
+    if (!o || !tags) return;
+    const maj = { ...o, tags };
+    orderRef.current = maj;
+    setOrder(maj);
+    setCoffretCounts(countsFromTags(tags, o.lineItems));
+    setProdStates(parseProdStates(tags, o.lineItems));
+    setParties(parsePartStates(tags));
   }
 
   // Appelé depuis un clic direct sur une ligne — lineItemId connu, pas d'ambiguïté
@@ -192,6 +288,8 @@ export default function RassemblementPage() {
     if (!order) return;
     const item = order.lineItems.find(li => li.lineItemId === lineItemId);
     if (!item) return;
+    const pieces = contenus[String(item.lineItemId)];
+    if (pieces) { cliquerPack(item, pieces); return; }
     await processItem(item);
   }
 
@@ -227,6 +325,11 @@ export default function RassemblementPage() {
     }
 
     const item = nonDone[0] ?? matches[matches.length - 1];
+    if (contenus[String(item.lineItemId)]) {
+      setMessage(`${item.title} — pack décortiqué : touche les pièces amenées`);
+      setTimeout(() => setMessage(""), 3000);
+      return;
+    }
     await processItem(item);
   }
 
@@ -548,15 +651,35 @@ export default function RassemblementPage() {
             {pending.length > 0 && (
               <div className="space-y-1">
                 <p className="text-xs text-zinc-500 uppercase tracking-widest">En attente</p>
-                {pending.map(li => (
-                  <LineItemRow
-                    key={li.lineItemId}
-                    item={li}
-                    state={prodStates.get(String(li.lineItemId))}
-                    coffretTotal={isCoffret(li.title) ? (coffretCounts[String(li.lineItemId)] ?? null) : null}
-                    onSelect={phase === "items" ? () => void handleLineItemSelect(li.lineItemId) : undefined}
-                  />
-                ))}
+                {pending.map(li => {
+                  const pieces = contenus[String(li.lineItemId)];
+                  if (pieces) {
+                    return (
+                      <PackRow
+                        key={li.lineItemId}
+                        item={li}
+                        pieces={pieces}
+                        parties={parties}
+                        actif={phase === "items"}
+                        onPack={() => cliquerPack(li, pieces)}
+                        onPiece={(p) => cliquerPiece(li, p)}
+                      />
+                    );
+                  }
+                  return (
+                    <div key={li.lineItemId}>
+                      <LineItemRow
+                        item={li}
+                        state={prodStates.get(String(li.lineItemId))}
+                        coffretTotal={isCoffret(li.title) ? (coffretCounts[String(li.lineItemId)] ?? null) : null}
+                        onSelect={phase === "items" ? () => void handleLineItemSelect(li.lineItemId) : undefined}
+                      />
+                      {contenusEnCours.has(String(li.lineItemId)) && (
+                        <p className="text-xs text-zinc-600 pl-10 animate-pulse">lecture du contenu…</p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -641,6 +764,77 @@ export default function RassemblementPage() {
         {phase === "submitting" && (
           <div className="text-zinc-500 text-sm animate-pulse">{message || "En cours…"}</div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function PackRow({
+  item,
+  pieces,
+  parties,
+  actif,
+  onPack,
+  onPiece,
+}: {
+  item: FulfillmentLineItemData;
+  pieces: PiecePack[];
+  parties: Map<string, number>;
+  actif: boolean;
+  onPack: () => void;
+  onPiece: (p: PiecePack) => void;
+}) {
+  const etat = pieces.map(p => {
+    const besoin = p.quantite * item.quantity;
+    const n = Math.min(parties.get(`${item.lineItemId}:${p.id}`) ?? 0, besoin);
+    return { p, besoin, n };
+  });
+  const totalBesoin = etat.reduce((s, e) => s + e.besoin, 0);
+  const totalN = etat.reduce((s, e) => s + e.n, 0);
+  const complet = totalN >= totalBesoin;
+  const entame = totalN > 0 && !complet;
+
+  return (
+    <div className={`rounded border ${complet ? "border-blue-700 bg-blue-900/30" : entame ? "border-amber-800 bg-amber-900/20" : "border-zinc-700 bg-zinc-800/30"}`}>
+      <div
+        onClick={actif ? onPack : undefined}
+        className={`px-3 py-2 flex items-center gap-3 ${actif ? "cursor-pointer active:opacity-70" : ""}`}
+      >
+        <span className={`w-4 h-4 rounded-sm border flex-shrink-0 flex items-center justify-center text-xs ${
+          complet ? "bg-blue-500 border-blue-400 text-white" : entame ? "bg-amber-600 border-amber-500 text-white" : "border-zinc-600 bg-zinc-800"
+        }`}>{complet ? "★" : entame ? "…" : ""}</span>
+        <span className={`flex-1 text-sm ${complet ? "text-zinc-200" : entame ? "text-amber-200" : "text-zinc-300"}`}>
+          {item.title}
+          {item.variantTitle && item.variantTitle !== "Default Title" && <span className="ml-1 text-zinc-500">— {item.variantTitle}</span>}
+          {item.quantity > 1 && <span className="ml-1 text-zinc-400">×{item.quantity}</span>}
+          {item.atelier && <span className="block text-xs text-zinc-500 mt-0.5">bon {nomAtelier(item.atelier)} · pack décortiqué</span>}
+        </span>
+        <span className={`text-xs whitespace-nowrap ${complet ? "text-blue-400" : entame ? "text-amber-400" : "text-zinc-500"}`}>
+          {totalN}/{totalBesoin} pièces
+        </span>
+      </div>
+      <div className="pb-2 space-y-1">
+        {etat.map(({ p, besoin, n }) => {
+          const ok = n >= besoin;
+          return (
+            <div
+              key={p.id}
+              onClick={actif ? () => onPiece(p) : undefined}
+              className={`ml-8 mr-2 rounded px-3 py-1.5 flex items-center gap-3 text-sm ${actif ? "cursor-pointer active:opacity-70" : ""} ${
+                ok ? "bg-blue-900/40 text-zinc-200" : n > 0 ? "bg-amber-900/30 text-amber-200" : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800"
+              }`}
+            >
+              <span className={`w-3.5 h-3.5 rounded-sm border flex-shrink-0 flex items-center justify-center text-[10px] ${
+                ok ? "bg-blue-500 border-blue-400 text-white" : n > 0 ? "bg-amber-600 border-amber-500 text-white" : "border-zinc-600"
+              }`}>{ok ? "✓" : ""}</span>
+              <span className="flex-1">
+                {p.nom}
+                {p.details && <span className="ml-1 text-zinc-500">· {p.details}</span>}
+              </span>
+              <span className="text-xs whitespace-nowrap">{n}/{besoin}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
