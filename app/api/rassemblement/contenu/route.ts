@@ -6,7 +6,7 @@ import { contenuPack, type PiecePack } from "@/lib/katana";
 // Gardé 12 h en mémoire : le premier scan d'un pack attend ~1 s, les suivants rien.
 const contenuEnMemoire = unstable_cache(
   async (sku: string) => contenuPack(sku),
-  ["rassemblement-contenu-pack-v7"],
+  ["rassemblement-contenu-pack-v8"],
   { revalidate: 43200 },
 );
 
