@@ -460,7 +460,7 @@ export async function getOrderFulfillmentData(orderNameOrId: string): Promise<im
     }
   }
 
-  const lineItems = ((o.line_items as Record<string, unknown>[]) ?? []).map((li) => {
+  const lineItems: import("./types").FulfillmentLineItemData[] = ((o.line_items as Record<string, unknown>[]) ?? []).map((li) => {
     const lineItemId = li.id as number;
     const rawStatus = (li.fulfillment_status as string | null) ?? "unfulfilled";
     const fulfillmentStatus = (["fulfilled", "partial", "restocked"].includes(rawStatus) ? rawStatus : "unfulfilled") as import("./types").FulfillmentStatus;
@@ -478,7 +478,124 @@ export async function getOrderFulfillmentData(orderNameOrId: string): Promise<im
     };
   });
 
-  return { orderId, orderName, tags, lineItems };
+  const { etapes, atelierParLigne } = await calculerEtapesAtelier(o.line_items as Record<string, unknown>[] ?? [], tags);
+  for (const li of lineItems) li.atelier = atelierParLigne.get(li.lineItemId) ?? null;
+
+  return { orderId, orderName, tags, lineItems, etapes, imprimee: tags.includes("printed") };
+}
+
+// ── Étapes d'atelier d'une commande ──────────────────────────────────────────
+// Copie du calcul de l'outil d'impression (mood-collection/atelier/server.mjs :
+// buildProcessCopies + atelierDeLArticle). Si l'un change, changer l'autre.
+
+const MULTI_PICKING_BOXES = [
+  { prefix: "BOX-JAMAISTROP-", copies: 3 },
+  { prefix: "BOX-NUIT-NOIR-", copies: 3 },
+];
+
+function estBasePicking(sku: string, title: string): boolean {
+  const s = sku.toUpperCase();
+  const t = title.toLowerCase().trim();
+  return s.startsWith("BA-") || s.startsWith("BASE-") || t.startsWith("base");
+}
+
+async function calculerEtapesAtelier(
+  rawItems: Record<string, unknown>[],
+  orderTags: string[],
+): Promise<{ etapes: import("./types").EtapeAtelier[]; atelierParLigne: Map<number, string> }> {
+  // Articles retirés après la vente (current_quantity 0) : ni bon, ni atelier
+  const items = rawItems
+    .filter((i) => i.current_quantity == null || Number(i.current_quantity) > 0)
+    .map((i) => ({
+      id: i.id as number,
+      productId: i.product_id as number,
+      title: (i.title as string) ?? "",
+      sku: (i.sku as string) ?? "",
+      quantity: Number(i.current_quantity ?? i.quantity) || 1,
+      fulfilled: i.fulfillment_status === "fulfilled",
+    }));
+
+  const atelierParLigne = new Map<number, string>();
+  if (orderTags.some((t) => t.toUpperCase() === "REASSORT BOUTIQUE")) {
+    for (const i of items) atelierParLigne.set(i.id, "reassort");
+    return { etapes: [{ atelier: "reassort", bons: 1 }], atelierParLigne };
+  }
+
+  const config = new Map<number, string[]>();
+  await Promise.all(
+    [...new Set(items.map((i) => i.productId).filter(Boolean))].map(async (pid) => {
+      try {
+        const data = await shopifyFetch(`/products/${pid}/metafields.json?namespace=atelier&key=config`);
+        const mf = data.metafields?.[0];
+        const processes = mf ? (JSON.parse(mf.value).processes as string[] | undefined) : undefined;
+        if (processes?.length) config.set(pid, processes);
+      } catch { /* pas de fiche atelier → picking */ }
+    }),
+  );
+  const processesDe = (pid: number) => config.get(pid) ?? ["picking"];
+  const estPerso = (title: string) => title.startsWith("Bague personnalisée —");
+
+  const copies = new Map<string, number>();
+  for (const i of items) {
+    if (i.fulfilled) continue;
+    if (estPerso(i.title)) { if (!copies.has("perso")) copies.set("perso", 1); continue; }
+    for (const p of processesDe(i.productId)) {
+      if (p === "casting") copies.set("casting", (copies.get("casting") ?? 0) + 1);
+      else if (!copies.has(p)) copies.set(p, 1);
+    }
+  }
+  let pickingSplit = false;
+  if (copies.has("picking")) {
+    const actifs = items.filter((i) => !i.fulfilled && !estPerso(i.title) && processesDe(i.productId).includes("picking"));
+    const bases = actifs.filter((i) => estBasePicking(i.sku, i.title));
+    if (bases.length && actifs.some((i) => !estBasePicking(i.sku, i.title))) {
+      copies.set("picking-base", bases.length);
+      pickingSplit = true;
+    }
+  }
+  const coffretsMulti = items
+    .filter((i) => !i.fulfilled)
+    .reduce((n, i) => n + (MULTI_PICKING_BOXES.find((b) => i.sku.toUpperCase().startsWith(b.prefix))?.copies ?? 0) * i.quantity, 0);
+  if (coffretsMulti > 0) copies.set("picking", Math.max(copies.get("picking") ?? 0, coffretsMulti));
+
+  for (const i of items) {
+    if (estPerso(i.title)) { atelierParLigne.set(i.id, "perso"); continue; }
+    const p = processesDe(i.productId)[0];
+    atelierParLigne.set(i.id, p === "picking" && pickingSplit && estBasePicking(i.sku, i.title) ? "picking-base" : p);
+  }
+
+  return { etapes: [...copies].map(([atelier, bons]) => ({ atelier, bons })), atelierParLigne };
+}
+
+// ── Rassemblement : une seule lecture + une seule écriture des étiquettes ────
+// Avant, l'enregistrement du nombre d'éléments d'un coffret et celui des pièces
+// prêtes partaient en même temps : chacun relisait les étiquettes puis les
+// réécrivait, et le second effaçait le premier. Tout passe maintenant ici.
+export async function modifierEtiquettesRassemblement(
+  orderId: number,
+  lineItemId: number,
+  action: { type: "prod-ok"; tag: string; coffretCount?: number } | { type: "annuler" },
+): Promise<string[]> {
+  const current = await shopifyFetch(`/orders/${orderId}.json?fields=id,tags`);
+  const existing: string[] = ((current.order.tags as string) ?? "").split(",").map((t: string) => t.trim()).filter(Boolean);
+  const suffixe = `-${lineItemId}`;
+  let next: string[];
+  if (action.type === "annuler") {
+    next = existing.filter((t) => !(t.startsWith("prod-ok-") && t.endsWith(suffixe)));
+  } else {
+    // Coffret : on ne garde que le dernier « N sur TOTAL » de la ligne
+    const estCoffret = /^prod-ok-\d+-sur-\d+-/.test(action.tag);
+    next = existing.filter((t) => !(estCoffret && /^prod-ok-\d+-sur-\d+-/.test(t) && t.endsWith(suffixe)));
+    if (action.coffretCount) {
+      const prefix = `coffret-count-${lineItemId}-`;
+      next = next.filter((t) => !t.startsWith(prefix));
+      next.push(`${prefix}${action.coffretCount}`);
+    }
+    if (!next.includes(action.tag)) next.push(action.tag);
+  }
+  const avant = existing.join(", "), apres = next.join(", ");
+  if (avant !== apres) await shopifyPut(`/orders/${orderId}.json`, { order: { id: orderId, tags: apres } });
+  return next;
 }
 
 export async function cancelShopifyFulfillment(fulfillmentId: number): Promise<void> {

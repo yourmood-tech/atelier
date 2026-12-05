@@ -36,6 +36,29 @@ function isCoffret(title: string) {
   return t.includes("pack") || t.startsWith("coffret");
 }
 
+// Nombre d'éléments par coffret, relu dans les étiquettes coffret-count-LINEID-N
+function countsFromTags(tags: string[], lineItems: FulfillmentLineItemData[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const li of lineItems) {
+    if (!isCoffret(li.title)) continue;
+    const prefix = `coffret-count-${li.lineItemId}-`;
+    const countTag = tags.find(t => t.startsWith(prefix));
+    const n = countTag ? Number(countTag.slice(prefix.length)) : 0;
+    if (n > 0) counts[String(li.lineItemId)] = n;
+  }
+  return counts;
+}
+
+const NOMS_ATELIERS: Record<string, string> = {
+  "picking": "Picking",
+  "picking-base": "Picking bases",
+  "perso": "Gravure perso",
+  "reassort": "Réassort",
+};
+function nomAtelier(a: string): string {
+  return NOMS_ATELIERS[a] ?? a.charAt(0).toUpperCase() + a.slice(1).replace(/-/g, " ");
+}
+
 // Map keyed by String(lineItemId) — unique per line, immune aux collisions SKU
 function parseProdStates(tags: string[], lineItems: FulfillmentLineItemData[]): Map<string, ProdState> {
   const states = new Map<string, ProdState>();
@@ -113,7 +136,9 @@ export default function RassemblementPage() {
     }
   }, [phase]);
 
-  async function handleOrderScan(value: string) {
+  // garderSiIntrouvable : scan fait pendant qu'une commande est ouverte — si ce
+  // n'est pas une commande non plus, on reste sur la commande en cours.
+  async function handleOrderScan(value: string, garderSiIntrouvable = false) {
     const cleaned = value.trim().replace(/^#/, "");
     if (!cleaned) return;
     setPhase("submitting");
@@ -137,26 +162,29 @@ export default function RassemblementPage() {
       setHistory(updated.slice(0, 3));
 
       setOrder(json.data);
-      // Restore coffret counts from order tags (coffret-count-LINEID-N)
-      const savedCounts: Record<string, number> = {};
-      for (const li of json.data.lineItems) {
-        if (isCoffret(li.title)) {
-          const prefix = `coffret-count-${li.lineItemId}-`;
-          const countTag = json.data.tags.find(t => t.startsWith(prefix));
-          if (countTag) {
-            const n = Number(countTag.slice(prefix.length));
-            if (n > 0) savedCounts[String(li.lineItemId)] = n;
-          }
-        }
-      }
-      setCoffretCounts(savedCounts);
+      setCoffretCounts(countsFromTags(json.data.tags, json.data.lineItems));
       setProdStates(parseProdStates(json.data.tags, json.data.lineItems));
       setMessage("");
       setPhase("items");
     } catch (err) {
+      if (garderSiIntrouvable && order) {
+        setMessage(`« ${cleaned} » : ni un article de cette commande, ni une commande`);
+        setTimeout(() => setMessage(""), 3000);
+        setPhase("items");
+        return;
+      }
       setMessage(err instanceof Error ? err.message : "Erreur");
       setPhase("error");
     }
+  }
+
+  // Après chaque enregistrement : l'écran se recale sur les étiquettes réellement
+  // écrites dans Shopify (plus d'écart entre ce qu'on voit et ce qui est sauvé).
+  function appliquerTags(tags: string[] | undefined) {
+    if (!order || !tags) return;
+    setOrder({ ...order, tags });
+    setCoffretCounts(countsFromTags(tags, order.lineItems));
+    setProdStates(parseProdStates(tags, order.lineItems));
   }
 
   // Appelé depuis un clic direct sur une ligne — lineItemId connu, pas d'ambiguïté
@@ -169,12 +197,19 @@ export default function RassemblementPage() {
 
   // Appelé depuis le scan barcode — productId seulement, peut matcher plusieurs variantes
   async function handleProductScan(value: string) {
-    const productId = Number(value.trim());
-    if (!productId || !order) return;
+    const cleaned = value.trim().replace(/^#/, "");
+    const productId = Number(cleaned);
+    if (!order) return;
 
-    const matches = order.lineItems.filter(li => li.productId === productId);
+    const matches = productId ? order.lineItems.filter(li => li.productId === productId) : [];
     if (!matches.length) {
-      setMessage(`Produit ${productId} non trouvé dans cette commande`);
+      // Pas un article de cette commande → c'est sans doute la commande suivante
+      // (code-barres du bon ou numéro tapé à la main)
+      if (/^\d+$/.test(cleaned)) {
+        await handleOrderScan(cleaned, true);
+        return;
+      }
+      setMessage(`« ${value.trim()} » : ni un article de cette commande, ni un numéro de commande`);
       setTimeout(() => setMessage(""), 2500);
       return;
     }
@@ -234,10 +269,11 @@ export default function RassemblementPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId: order.orderId, productId, sku, lineItemId }),
       });
-      const json = await res.json() as { ok: boolean; tag?: string; error?: string };
+      const json = await res.json() as { ok: boolean; tag?: string; tags?: string[]; error?: string };
       if (!json.ok) throw new Error(json.error ?? "Erreur Shopify");
 
-      setProdStates(prev => new Map(prev).set(String(lineItemId), { type: "done" }));
+      if (json.tags) appliquerTags(json.tags);
+      else setProdStates(prev => new Map(prev).set(String(lineItemId), { type: "done" }));
       setMessage(`✓ ${json.tag ?? "prod-ok enregistré"}`);
       setTimeout(() => setMessage(""), 2000);
       setPhase("items");
@@ -252,7 +288,8 @@ export default function RassemblementPage() {
     item: FulfillmentLineItemData,
     total: number,
     currentState: ProdState | undefined,
-    markCount: number = 1
+    markCount: number = 1,
+    coffretCount?: number
   ) {
     if (!order) return;
     const currentN = currentState?.type === "coffret" ? currentState.current : 0;
@@ -264,12 +301,16 @@ export default function RassemblementPage() {
       const res = await fetch("/api/rassemblement", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.orderId, productId, sku: item.sku, lineItemId: item.lineItemId, n, total }),
+        body: JSON.stringify({ orderId: order.orderId, productId, sku: item.sku, lineItemId: item.lineItemId, n, total, coffretCount }),
       });
-      const json = await res.json() as { ok: boolean; error?: string };
+      const json = await res.json() as { ok: boolean; tags?: string[]; error?: string };
       if (!json.ok) throw new Error(json.error ?? "Erreur Shopify");
 
-      setProdStates(prev => new Map(prev).set(String(item.lineItemId), { type: "coffret", current: n, total }));
+      if (json.tags) appliquerTags(json.tags);
+      else {
+        setCoffretCounts(prev => ({ ...prev, [String(item.lineItemId)]: total }));
+        setProdStates(prev => new Map(prev).set(String(item.lineItemId), { type: "coffret", current: n, total }));
+      }
       const msg = n >= total
         ? `✓ ${item.title} — ${n}/${total} complet !`
         : `✓ ${item.title} — ${n}/${total} enregistré`;
@@ -292,9 +333,10 @@ export default function RassemblementPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId: order.orderId, lineItemId: item.lineItemId }),
       });
-      const json = await res.json() as { ok: boolean; error?: string };
+      const json = await res.json() as { ok: boolean; tags?: string[]; error?: string };
       if (!json.ok) throw new Error(json.error ?? "Erreur Shopify");
-      setProdStates(prev => { const next = new Map(prev); next.delete(String(item.lineItemId)); return next; });
+      if (json.tags) appliquerTags(json.tags);
+      else setProdStates(prev => { const next = new Map(prev); next.delete(String(item.lineItemId)); return next; });
       setMessage(`↩ ${item.title} — annulé`);
       setTimeout(() => setMessage(""), 2000);
       setPhase("items");
@@ -314,19 +356,12 @@ export default function RassemblementPage() {
       count
     );
 
-    // Persist on the order (Shopify tag coffret-count-LINEID-N) — survives cross-device, cross-session
-    if (order) {
-      fetch("/api/rassemblement", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.orderId, lineItemId: pendingProduct.lineItemId, count }),
-      }).catch(() => {});
-    }
-    const updatedCounts = { ...coffretCounts, [String(pendingProduct.lineItemId)]: count };
-    setCoffretCounts(updatedCounts);
-    const state = prodStates.get(String(pendingProduct.lineItemId));
-    await submitCoffretScan(productId, pendingProduct, count, state, readyCount);
+    // Nombre d'éléments + pièces prêtes enregistrés en UNE écriture
+    // (avant : deux écritures en même temps, la seconde effaçait la première)
+    const item = pendingProduct;
     setPendingProduct(null);
+    const state = prodStates.get(String(item.lineItemId));
+    await submitCoffretScan(productId, item, count, state, readyCount, count);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -469,7 +504,46 @@ export default function RassemblementPage() {
         {/* Order info */}
         {order && (phase === "items" || phase === "submitting") && (
           <div className="rounded-lg bg-zinc-900 border border-zinc-800 p-4 space-y-3">
-            <div className="text-xl font-bold">{order.orderName}</div>
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="text-xl font-bold">{order.orderName}</div>
+              {order.imprimee !== undefined && (
+                <span className={`text-xs ${order.imprimee ? "text-green-500" : "text-amber-500"}`}>
+                  {order.imprimee ? "bons imprimés" : "bons pas encore confirmés imprimés"}
+                </span>
+              )}
+            </div>
+
+            <div className="rounded-md bg-zinc-800/60 border border-zinc-700 px-3 py-2 space-y-1">
+              <p className="text-xs text-zinc-400 uppercase tracking-widest">Zones de l&apos;atelier</p>
+              {order.zones && order.zones.length > 0 ? order.zones.map(z => (
+                <div key={z.stepKey} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-bold text-zinc-100">{z.nom}</span>
+                  <span className={z.statut === "in" ? "text-amber-400" : "text-green-400"}>
+                    {z.statut === "in" ? `▶ encore dedans · entrée ${z.quand}` : `◀ sortie ${z.quand}`}
+                  </span>
+                </div>
+              )) : (
+                <p className="text-sm text-zinc-500">Aucune zone scannée pour cette commande</p>
+              )}
+            </div>
+
+            {order.etapes && order.etapes.length > 0 && (() => {
+              const total = order.etapes.reduce((n, e) => n + e.bons, 0);
+              return (
+                <div className="rounded-md bg-zinc-800/60 border border-zinc-700 px-3 py-2 space-y-1">
+                  <p className="text-xs text-zinc-400 uppercase tracking-widest">
+                    {total > 1 ? `Commande en ${total} bons — à rassembler` : "Un seul bon"}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {order.etapes.map(e => (
+                      <span key={e.atelier} className="text-sm rounded bg-zinc-700 px-2 py-0.5 text-zinc-100">
+                        {nomAtelier(e.atelier)}{e.bons > 1 ? ` ×${e.bons}` : ""}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {pending.length > 0 && (
               <div className="space-y-1">
@@ -507,8 +581,8 @@ export default function RassemblementPage() {
         {(phase === "order" || phase === "items") && (
           <div className="space-y-2">
             <label className="text-xs text-zinc-500 uppercase tracking-widest">
-              {phase === "order" && "Scanner numéro de commande"}
-              {phase === "items" && "Scanner article terminé · TAB sans scan → prochaine commande"}
+              {phase === "order" && "Scanner le bon ou taper le numéro de commande"}
+              {phase === "items" && "Scanner article terminé · scanner un autre bon → commande suivante"}
             </label>
             <input
               ref={inputRef}
@@ -624,6 +698,9 @@ function LineItemRow({
         {item.title}
         {item.variantTitle && item.variantTitle !== "Default Title" && (
           <span className={`ml-1 ${fulfilled ? "text-green-600" : "text-zinc-500"}`}>— {item.variantTitle}</span>
+        )}
+        {!fulfilled && item.atelier && (
+          <span className="block text-xs text-zinc-500 mt-0.5">bon {nomAtelier(item.atelier)}</span>
         )}
       </span>
 

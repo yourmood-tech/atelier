@@ -193,11 +193,33 @@ export type FulfillmentLineItemData = {
   variantTitle: string;
   fulfillmentStatus: FulfillmentStatus;
   fulfillmentId: number | null;
+  /** Atelier dont le bon porte cet article (picking, picking-base, sertissage, perso…) ; null si retiré de la commande */
+  atelier?: string | null;
 };
+
+/** Un bon imprimé par l'outil d'impression : atelier + nombre de bons */
+export type EtapeAtelier = { atelier: string; bons: number };
 
 export type OrderFulfillmentData = {
   orderId: number;
   orderName: string;
   tags: string[];
   lineItems: FulfillmentLineItemData[];
+  /** Bons que l'outil d'impression sort pour cette commande (même calcul que le Mac de l'atelier) */
+  etapes?: EtapeAtelier[];
+  /** true si l'imprimante a confirmé la sortie des bons (étiquette « printed ») */
+  imprimee?: boolean;
+  /** Zones de production scannées (écran Production du scanner : tags ETAPE-in/out-JJMMAA-HHhMM) */
+  zones?: ZoneProduction[];
+};
+
+export type ZoneProduction = {
+  stepKey: string;
+  nom: string;
+  /** dernier scan de la zone : "in" = la commande y est encore, "out" = elle en est sortie */
+  statut: "in" | "out";
+  /** date et heure du dernier scan, telles qu'écrites dans le tag (JJ.MM HHhMM) */
+  quand: string;
+  /** nombre total de scans entrée/sortie sur cette zone */
+  scans: number;
 };

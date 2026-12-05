@@ -1,10 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getOrderFulfillmentData,
-  addOrderTag,
-  removeOrderTagsBySkuKey,
+  modifierEtiquettesRassemblement,
   setOrderCoffretCountTag,
 } from "@/lib/shopify";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import type { ZoneProduction } from "@/lib/types";
+
+// Tags posés par l'écran Production du scanner : « gravure-in-041226-14h40 »
+const TAG_ZONE = /^(.+)-(in|out)-(\d{2})(\d{2})(\d{2})-(\d{2})h(\d{2})$/;
+
+async function zonesDeProduction(tags: string[]): Promise<ZoneProduction[]> {
+  const parZone = new Map<string, { statut: "in" | "out"; cle: string; quand: string; scans: number }>();
+  for (const t of tags) {
+    const m = t.match(TAG_ZONE);
+    if (!m) continue;
+    const [, stepKey, sens, jj, mm, aa, hh, mi] = m;
+    const cle = `${aa}${mm}${jj}${hh}${mi}${sens === "out" ? "1" : "0"}`; // ordre chronologique
+    const z = parZone.get(stepKey);
+    const scans = (z?.scans ?? 0) + 1;
+    if (!z || cle > z.cle) parZone.set(stepKey, { statut: sens as "in" | "out", cle, quand: `${jj}.${mm} ${hh}h${mi}`, scans });
+    else z.scans = scans;
+  }
+  if (!parZone.size) return [];
+  const noms = new Map<string, { nom: string; ordre: number }>();
+  try {
+    const { data } = await supabaseAdmin.from("production_steps").select("step_key,name,sort_order");
+    for (const s of data ?? []) noms.set(s.step_key as string, { nom: s.name as string, ordre: Number(s.sort_order) || 0 });
+  } catch { /* noms par défaut */ }
+  return [...parZone]
+    .map(([stepKey, z]) => ({
+      stepKey,
+      nom: noms.get(stepKey)?.nom ?? stepKey.charAt(0).toUpperCase() + stepKey.slice(1),
+      statut: z.statut, quand: z.quand, scans: z.scans,
+    }))
+    .sort((a, b) => (noms.get(a.stepKey)?.ordre ?? 99) - (noms.get(b.stepKey)?.ordre ?? 99));
+}
 
 function fmtDate(d: Date): string {
   const dd = String(d.getDate()).padStart(2, "0");
@@ -22,6 +53,7 @@ export async function GET(req: NextRequest) {
   }
   try {
     const data = await getOrderFulfillmentData(orderParam);
+    data.zones = await zonesDeProduction(data.tags);
     return NextResponse.json({ ok: true, data });
   } catch (err) {
     return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : "Erreur" }, { status: 500 });
@@ -30,11 +62,13 @@ export async function GET(req: NextRequest) {
 
 // POST /api/rassemblement
 // Regular item:   { orderId, productId, sku }          → tag prod-ok:ddmmyy:SKU
-// Coffret item:   { orderId, productId, sku, n, total } → tag prod-ok-N-sur-TOTAL-SKU
+// Coffret item:   { orderId, productId, sku, n, total, coffretCount? } → tag prod-ok-N-sur-TOTAL-LINEID
+//                 (+ coffret-count-LINEID-TOTAL dans la même écriture quand coffretCount est donné)
+// Réponse : { ok, tag, tags } — tags = étiquettes de la commande après écriture
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json() as { orderId: number; productId: number; sku?: string; lineItemId: number; n?: number; total?: number };
-    const { orderId, productId, lineItemId, n, total } = body;
+    const body = await req.json() as { orderId: number; productId: number; sku?: string; lineItemId: number; n?: number; total?: number; coffretCount?: number };
+    const { orderId, productId, lineItemId, n, total, coffretCount } = body;
 
     if (!orderId || !productId || !lineItemId) {
       return NextResponse.json({ ok: false, error: "orderId, productId et lineItemId requis" }, { status: 400 });
@@ -44,8 +78,12 @@ export async function POST(req: NextRequest) {
       ? `prod-ok-${n}-sur-${total}-${lineItemId}`
       : `prod-ok-${fmtDate(new Date())}-${lineItemId}`;
 
-    await addOrderTag(orderId, tag);
-    return NextResponse.json({ ok: true, tag });
+    const tags = await modifierEtiquettesRassemblement(orderId, lineItemId, {
+      type: "prod-ok",
+      tag,
+      coffretCount: coffretCount && coffretCount > 0 ? coffretCount : undefined,
+    });
+    return NextResponse.json({ ok: true, tag, tags });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur";
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
@@ -75,8 +113,8 @@ export async function DELETE(req: NextRequest) {
     if (!orderId || !lineItemId) {
       return NextResponse.json({ ok: false, error: "orderId et lineItemId requis" }, { status: 400 });
     }
-    await removeOrderTagsBySkuKey(orderId, String(lineItemId));
-    return NextResponse.json({ ok: true });
+    const tags = await modifierEtiquettesRassemblement(orderId, lineItemId, { type: "annuler" });
+    return NextResponse.json({ ok: true, tags });
   } catch (err) {
     return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : "Erreur" }, { status: 500 });
   }
