@@ -234,6 +234,7 @@ export default function RassemblementPage() {
   function noterPieces(item: FulfillmentLineItemData, pieces: { pieceId: number; n: number }[]) {
     const o = orderRef.current;
     if (!o) return;
+    inputRef.current?.focus();
     setParties(prev => {
       const next = new Map(prev);
       for (const p of pieces) next.set(`${item.lineItemId}:${p.pieceId}`, p.n);
@@ -798,6 +799,7 @@ function PackRow({
     <div className={`rounded border ${complet ? "border-blue-700 bg-blue-900/30" : entame ? "border-amber-800 bg-amber-900/20" : "border-zinc-700 bg-zinc-800/30"}`}>
       <div
         onClick={actif ? onPack : undefined}
+        onMouseDown={(e) => e.preventDefault()}
         className={`px-3 py-2 flex items-center gap-3 ${actif ? "cursor-pointer active:opacity-70" : ""}`}
       >
         <span className={`w-4 h-4 rounded-sm border flex-shrink-0 flex items-center justify-center text-xs ${
@@ -820,6 +822,7 @@ function PackRow({
             <div
               key={p.id}
               onClick={actif ? () => onPiece(p) : undefined}
+              onMouseDown={(e) => e.preventDefault()}
               className={`ml-8 mr-2 rounded px-3 py-1.5 flex items-center gap-3 text-sm ${actif ? "cursor-pointer active:opacity-70" : ""} ${
                 ok ? "bg-blue-900/40 text-zinc-200" : n > 0 ? "bg-amber-900/30 text-amber-200" : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800"
               }`}
@@ -864,6 +867,7 @@ function LineItemRow({
   return (
     <div
       onClick={onSelect}
+      onMouseDown={(e) => e.preventDefault()}
       className={`rounded px-3 py-2 flex items-center gap-3 transition-colors ${
         onSelect ? "cursor-pointer active:opacity-70" : ""
       } ${
