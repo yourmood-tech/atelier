@@ -79,10 +79,11 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json() as { orderId: number; productId: number; sku?: string; lineItemId: number; n?: number; total?: number; coffretCount?: number };
-    const { orderId, productId, lineItemId, n, total, coffretCount } = body;
+    const { orderId, lineItemId, n, total, coffretCount } = body;
 
-    if (!orderId || !productId || !lineItemId) {
-      return NextResponse.json({ ok: false, error: "orderId, productId et lineItemId requis" }, { status: 400 });
+    // productId n'est pas exigé : une ligne ajoutée à la main sur la commande (sans fiche produit) doit pouvoir être cochée
+    if (!orderId || !lineItemId) {
+      return NextResponse.json({ ok: false, error: "orderId et lineItemId requis" }, { status: 400 });
     }
 
     const tag = (n !== undefined && total !== undefined)
