@@ -44,6 +44,27 @@ function peutEtrePack(li: FulfillmentLineItemData): boolean {
     || /^(CO|COF|COFFRET|PACK|PAKC|BOX|STARTERPACK|2MINI)-/i.test(li.sku);
 }
 
+// Pack sans recette dont la cliente a choisi les pièces (ex. « Couleur 1 : noir,
+// Couleur 2 : turquoise… ») : une pièce par choix. null si aucun choix sur la ligne.
+function piecesChoisies(li: FulfillmentLineItemData): PiecePack[] | null {
+  const choix = (li.proprietes ?? []).filter(p => /couleur|color|colour|farbe|choix|pi[eè]ce/i.test(p.name));
+  if (choix.length < 2) return null;
+  const parValeur = new Map<string, PiecePack>();
+  for (const c of choix) {
+    const v = c.value.trim().toLowerCase();
+    const e = parValeur.get(v);
+    if (e) { e.quantite++; continue; }
+    let h = 0; for (const ch of v) h = (h * 31 + ch.charCodeAt(0)) % 99999989;
+    parValeur.set(v, { id: 900000000 + h, nom: c.value.trim(), details: "choix de la cliente", quantite: 1 });
+  }
+  return [...parValeur.values()];
+}
+
+// Pièces cochées avant le 05.12 (identifiant = pièce sans le rang de note) : relues aussi
+function lirePartie(parties: Map<string, number>, lineItemId: number, id: number): number | undefined {
+  return parties.get(`${lineItemId}:${id}`) ?? (id % 10 === 0 && id < 900000000 ? parties.get(`${lineItemId}:${id / 10}`) : undefined);
+}
+
 // Pièces amenées par pack : clé « lineItemId:pieceId » → nombre (tags prod-ok-part-PIECE-N-LINE)
 function parsePartStates(tags: string[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -222,7 +243,7 @@ export default function RassemblementPage() {
       if (orderRef.current?.orderId !== o.orderId) return;
       const trouves: Record<string, PiecePack[]> = {};
       for (const li of lignes) {
-        const pieces = json.contenus?.[li.sku];
+        const pieces = json.contenus?.[li.sku] ?? piecesChoisies(li);
         if (pieces && pieces.reduce((n, p) => n + p.quantite, 0) >= 2) trouves[String(li.lineItemId)] = pieces;
       }
       setContenus(trouves);
@@ -262,12 +283,12 @@ export default function RassemblementPage() {
 
   function cliquerPiece(item: FulfillmentLineItemData, piece: PiecePack) {
     const besoin = piece.quantite * item.quantity;
-    const actuel = parties.get(`${item.lineItemId}:${piece.id}`) ?? 0;
+    const actuel = lirePartie(parties, item.lineItemId, piece.id) ?? 0;
     noterPieces(item, [{ pieceId: piece.id, n: actuel >= besoin ? 0 : actuel + 1 }]);
   }
 
   function cliquerPack(item: FulfillmentLineItemData, pieces: PiecePack[]) {
-    const complet = pieces.every(p => (parties.get(`${item.lineItemId}:${p.id}`) ?? 0) >= p.quantite * item.quantity);
+    const complet = pieces.every(p => (lirePartie(parties, item.lineItemId, p.id) ?? 0) >= p.quantite * item.quantity);
     noterPieces(item, pieces.map(p => ({ pieceId: p.id, n: complet ? 0 : p.quantite * item.quantity })));
   }
 
@@ -787,7 +808,7 @@ function PackRow({
 }) {
   const etat = pieces.map(p => {
     const besoin = p.quantite * item.quantity;
-    const n = Math.min(parties.get(`${item.lineItemId}:${p.id}`) ?? 0, besoin);
+    const n = Math.min(lirePartie(parties, item.lineItemId, p.id) ?? 0, besoin);
     return { p, besoin, n };
   });
   const totalBesoin = etat.reduce((s, e) => s + e.besoin, 0);

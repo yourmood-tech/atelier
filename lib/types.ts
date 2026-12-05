@@ -195,6 +195,8 @@ export type FulfillmentLineItemData = {
   fulfillmentId: number | null;
   /** Atelier dont le bon porte cet article (picking, picking-base, sertissage, perso…) ; null si retiré de la commande */
   atelier?: string | null;
+  /** Choix de la cliente notés sur la ligne (ex. « Couleur 1 : noir ») */
+  proprietes?: { name: string; value: string }[];
 };
 
 /** Un bon imprimé par l'outil d'impression : atelier + nombre de bons */

@@ -475,6 +475,9 @@ export async function getOrderFulfillmentData(orderNameOrId: string): Promise<im
       variantTitle: (li.variant_title as string) ?? "",
       fulfillmentStatus,
       fulfillmentId: lineItemToFulfillmentId.get(lineItemId) ?? null,
+      proprietes: ((li.properties as { name: string; value: string }[] | null) ?? [])
+        .filter((p) => p?.name && !String(p.name).startsWith("_") && String(p.value ?? "").trim())
+        .map((p) => ({ name: String(p.name), value: String(p.value) })),
     };
   });
 
@@ -593,7 +596,9 @@ export async function modifierEtiquettesRassemblement(
     next = existing;
     for (const { pieceId, n } of pieces) {
       const prefix = `prod-ok-part-${pieceId}-`;
-      next = next.filter((t) => !(t.startsWith(prefix) && t.endsWith(suffixe)));
+      // ancien identifiant (avant le rang de note) : effacé aussi, sinon il reviendrait
+      const ancien = pieceId % 10 === 0 && pieceId < 900000000 ? `prod-ok-part-${pieceId / 10}-` : null;
+      next = next.filter((t) => !((t.startsWith(prefix) || (ancien && t.startsWith(ancien))) && t.endsWith(suffixe)));
       if (n > 0) next.push(`${prefix}${n}${suffixe}`);
     }
   } else {

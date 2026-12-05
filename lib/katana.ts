@@ -1069,29 +1069,43 @@ export async function contenuPack(sku: string): Promise<PiecePack[] | null> {
   }
   if (!lignes.length) return null;
 
-  // Même pièce sur plusieurs lignes de recette → additionnée
-  const parPiece = new Map<number, number>();
+  // Une ligne par pièce + note (ex. 3 « mini acier » : sablé / rosé / gris perle).
+  // Même pièce avec la même note sur plusieurs lignes → additionnée.
+  // Identifiant = pièce × 10 + rang de la note (stable tant que la recette ne change pas).
+  lignes.sort((a, b) => Number(a.rank ?? 0) - Number(b.rank ?? 0));
+  const groupes: { piece: number; note: string; quantite: number; id: number }[] = [];
+  const rangNote = new Map<number, string[]>();
   for (const r of lignes) {
-    const id = Number(r.ingredient_variant_id);
-    parPiece.set(id, (parPiece.get(id) ?? 0) + (Number(r.quantity) || 1));
+    const piece = Number(r.ingredient_variant_id);
+    const note = ((r.notes as string | null) ?? "").trim();
+    const g = groupes.find((x) => x.piece === piece && x.note === note);
+    if (g) { g.quantite += Number(r.quantity) || 1; continue; }
+    const notes = rangNote.get(piece) ?? [];
+    notes.push(note); rangNote.set(piece, notes);
+    groupes.push({ piece, note, quantite: Number(r.quantity) || 1, id: piece * 10 + Math.min(notes.length - 1, 9) });
   }
   const noms = new Map<string, Promise<string>>();
   const nomDe = (cle: string, chemin: string) => {
     if (!noms.has(cle)) noms.set(cle, (katanaFetch(chemin, { method: "GET" }) as Promise<Record<string, unknown>>).then((x) => (x.name as string) ?? "").catch(() => ""));
     return noms.get(cle)!;
   };
+  const variantes = new Map<number, Promise<Record<string, unknown>>>();
+  const varDe = (id: number) => {
+    if (!variantes.has(id)) variantes.set(id, katanaFetch(`/v1/variants/${id}`, { method: "GET" }) as Promise<Record<string, unknown>>);
+    return variantes.get(id)!;
+  };
   return Promise.all(
-    [...parPiece].map(async ([id, quantite]) => {
+    groupes.map(async ({ piece, note, quantite, id }) => {
       try {
-        const iv = (await katanaFetch(`/v1/variants/${id}`, { method: "GET" })) as Record<string, unknown>;
+        const iv = await varDe(piece);
         const matId = iv.material_id as number | null, prodId = iv.product_id as number | null;
         const nom = matId ? await nomDe(`m${matId}`, `/v1/materials/${matId}`)
           : prodId ? await nomDe(`p${prodId}`, `/v1/products/${prodId}`) : "";
         const attrs = ((iv.config_attributes as { config_name: string; config_value: string }[] | undefined) ?? [])
           .map((a) => (a.config_name.toLowerCase() === "taille" ? `taille ${a.config_value}` : a.config_value));
-        return { id, nom: nom || (iv.sku as string) || `pièce ${id}`, details: attrs.join(" · "), quantite };
+        return { id, nom: note ? `${nom || (iv.sku as string)} — ${note}` : (nom || (iv.sku as string) || `pièce ${piece}`), details: attrs.join(" · "), quantite };
       } catch {
-        return { id, nom: `pièce ${id}`, details: "", quantite };
+        return { id, nom: note ? `pièce ${piece} — ${note}` : `pièce ${piece}`, details: "", quantite };
       }
     }),
   );
