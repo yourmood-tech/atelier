@@ -62,6 +62,12 @@ const sections: { id: string; title: string; summary: string; tools: Tool[] }[] 
         description: "Créez un ordre d'achat Icelea depuis Katana : scan produit, choix taille, confirmation ingrédients.",
       },
       {
+        href: "/icelea-controle",
+        emoji: "🔎",
+        title: "Contrôle commande Icelea",
+        description: "Après coup : on rescanne tous les articles pour vérifier le bon Icelea. Rapport imprimable : commandé, contrôlé, et ce qui n'est pas dans le bon.",
+      },
+      {
         href: "/vacor-po",
         emoji: "🎨",
         title: "Commande Technocut · Vacor · Positive Coating",

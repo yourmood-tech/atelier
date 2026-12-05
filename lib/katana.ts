@@ -1110,3 +1110,90 @@ export async function contenuPack(sku: string): Promise<PiecePack[] | null> {
     }),
   );
 }
+
+// ── Contrôle d'une commande Icelea (05.12.2026) ─────────────────────────────
+// Bons Icelea récents (tous états) pour choisir celui qu'on recontrôle.
+export async function listRecentIceleaPOs(
+  supplierId = 755704,
+  limit = 40
+): Promise<{ id: number; orderNo: string; status: string; rowCount: number; createdDate: string | null }[]> {
+  const j = (await katanaFetch(`/v1/purchase_orders?supplier_id=${supplierId}&limit=${limit}`, { method: "GET" })) as {
+    data?: Record<string, unknown>[];
+  };
+  return (j?.data ?? [])
+    .map((po) => ({
+      id: po.id as number,
+      orderNo: String(po.order_no ?? po.id),
+      status: String(po.status ?? ""),
+      rowCount: ((po.purchase_order_rows as unknown[]) ?? []).length,
+      createdDate: (po.order_created_date ?? po.created_at ?? null) as string | null,
+    }))
+    .sort((a, b) => (b.createdDate ?? "").localeCompare(a.createdDate ?? ""));
+}
+
+export type LigneControle = { variantId: number; sku: string | null; name: string; quantity: number };
+
+// Un bon (par id ou par n°) avec ses lignes regroupées par pièce et nommées
+// « matière / taille » comme dans Katana.
+export async function getPOForControl(
+  ref: { id?: number; orderNo?: string }
+): Promise<{ id: number; orderNo: string; status: string; createdDate: string | null; rows: LigneControle[] } | null> {
+  let po: Record<string, unknown> | undefined;
+  if (ref.id) {
+    po = (await katanaFetch(`/v1/purchase_orders/${ref.id}`, { method: "GET" })) as Record<string, unknown>;
+  } else if (ref.orderNo) {
+    const j = (await katanaFetch(`/v1/purchase_orders?order_no=${encodeURIComponent(ref.orderNo)}&limit=1`, {
+      method: "GET",
+    })) as { data?: Record<string, unknown>[] };
+    po = (j?.data ?? [])[0];
+  }
+  if (!po || !po.id) return null;
+
+  const qte = new Map<number, number>();
+  for (const r of (po.purchase_order_rows as Record<string, unknown>[]) ?? []) {
+    const v = Number(r.variant_id);
+    qte.set(v, (qte.get(v) ?? 0) + Number(r.quantity ?? 0));
+  }
+  const ids = [...qte.keys()];
+
+  // Pièces par paquets de 50, puis noms des matières / produits
+  const variantes: Record<string, unknown>[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const q = ids.slice(i, i + 50).map((id) => `ids=${id}`).join("&");
+    const j = (await katanaFetch(`/v1/variants?${q}&limit=50`, { method: "GET" })) as { data?: Record<string, unknown>[] };
+    variantes.push(...(j?.data ?? []));
+  }
+  const noms = new Map<string, string>();
+  for (const [type, champ] of [["materials", "material_id"], ["products", "product_id"]] as const) {
+    const parents = [...new Set(variantes.map((v) => v[champ]).filter(Boolean).map(Number))];
+    for (let i = 0; i < parents.length; i += 50) {
+      const q = parents.slice(i, i + 50).map((id) => `ids=${id}`).join("&");
+      const j = (await katanaFetch(`/v1/${type}?${q}&limit=50`, { method: "GET" })) as { data?: Record<string, unknown>[] };
+      for (const m of j?.data ?? []) noms.set(`${champ}:${m.id}`, String(m.name ?? ""));
+    }
+  }
+  const parVariante = new Map(variantes.map((v) => [Number(v.id), v]));
+  const rows: LigneControle[] = ids.map((id) => {
+    const v = parVariante.get(id);
+    const parent = v
+      ? noms.get(v.material_id ? `material_id:${v.material_id}` : `product_id:${v.product_id}`) ?? ""
+      : "";
+    const valeurs = ((v?.config_attributes as { config_value?: string }[]) ?? [])
+      .map((a) => a.config_value)
+      .filter(Boolean);
+    return {
+      variantId: id,
+      sku: (v?.sku as string | null) ?? null,
+      name: [parent || (v?.sku as string) || `Pièce ${id}`, ...valeurs].join(" / "),
+      quantity: qte.get(id) ?? 0,
+    };
+  });
+  rows.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  return {
+    id: po.id as number,
+    orderNo: String(po.order_no ?? po.id),
+    status: String(po.status ?? ""),
+    createdDate: (po.order_created_date ?? po.created_at ?? null) as string | null,
+    rows,
+  };
+}
