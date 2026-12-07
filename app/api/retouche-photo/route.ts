@@ -464,6 +464,7 @@ ACTION-SPECIFIC ADAPTATIONS :
 
 // Retouches fidèles : GPT Image 2 + format de la photo d'origine (jamais recadrée)
 const ACTIONS_FIDELES = new Set(["retouche-fidele"]);
+const PROMPT_RETOUCHE_VALIDE = "Clean up the engraved silver lines on the anodized aluminium band: make every engraved line edge smooth, crisp and clean, remove the small burrs, fuzzy hairs and tiny scratches along the edges of the lines. Keep exactly the same line path, shape, position and thickness. Keep the aluminium color, brightness and fine texture identical. Same photo, same framing.";
 function formatDeLaPhoto(dataUrl: string): string {
   try {
     const b = Buffer.from(dataUrl.split(",")[1] || "", "base64");
@@ -933,7 +934,8 @@ async function appelGemini(imageDataUrl: string, action: string, note?: string |
   const refPart = loadActionReference(action);
   if (ACTIONS_FIDELES.has(action)) {
     if (!kieDisponible()) return { error: "Retouche fidèle indisponible (clé KIE absente)" };
-    return await kieImage([imageDataUrl], prompt, formatDeLaPhoto(imageDataUrl), qualite === "final" ? "4K" : "2K", "gpt");
+    // Réglage validé par Amila le 07.12.2026 (photos 3883 / 4047) : GPT Image 2.6 + consigne courte « nettoyer la gravure », 2K.
+    return await kieImage([imageDataUrl], PROMPT_RETOUCHE_VALIDE, formatDeLaPhoto(imageDataUrl), "2K", "gpt26");
   }
   if (kieDisponible()) {
     const refs = [imageDataUrl];

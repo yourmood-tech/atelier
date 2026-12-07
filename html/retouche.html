@@ -672,7 +672,7 @@ document.getElementById('prompts-modal').addEventListener('click', (e) => {
   <div class="action-card" onclick="lancerAction('retouche-fidele')" data-action="retouche-fidele">
     <span class="emoji">💎</span>
     <div class="titre">Retouche fidèle</div>
-    <div class="desc">Ta vraie photo retouchée (poussières, netteté, lumière si trop sombre) · bague, gravure et couleurs strictement identiques · sans IA, gratuit, instantané</div>
+    <div class="desc">Bague nettoyée (poussières, poils), gravure lissée, même photo · vérifie toujours le motif et les pierres en gros plan</div>
   </div>
   <div class="action-card" onclick="lancerAction('fond-blanc')" data-action="fond-blanc">
     <span class="emoji">✂️</span>
@@ -1359,20 +1359,7 @@ async function lancerAction(action) {
       } catch { imageEnvoi = imageActuelle; }
     }
     let data;
-    if (!isMulti && action === 'retouche-fidele') {
-      // Retouche fidèle SANS moteur IA : on retouche la vraie photo → la bague ne peut pas changer
-      etape = 'retouche sur la vraie photo';
-      bloc.querySelector('.resultat-titre').innerHTML = `<span class="loader"></span>${escapeHtml(titre)} — retouche de ta vraie photo…`;
-      let src = imageActuelle;
-      if (fichierActuel && imageActuelle === imageDuFichier) { try { src = await compresserImage(fichierActuel, 4000, 0.95); } catch {} }
-      imageEnvoi = src;
-      const im = await chargerImg(src);
-      await new Promise((ok) => setTimeout(ok, 30));
-      const res = RetoucheClassique.retoucheClassique(versImageData(im, im.naturalWidth, im.naturalHeight));
-      const cv = document.createElement('canvas'); cv.width = res.width; cv.height = res.height;
-      cv.getContext('2d').putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
-      data = { image: cv.toDataURL('image/jpeg', 0.95) };
-    } else {
+    {
     const r = await fetch('/api/retouche-photo', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1410,7 +1397,7 @@ async function lancerAction(action) {
       bloc.innerHTML = html;
     } else {
       if (!data.image) throw new Error('Pas d\'image retournée');
-      const fname = `mood-${action}-${Date.now()}.${action === 'retouche-fidele' ? 'jpg' : 'png'}`;
+      const fname = `mood-${action}-${Date.now()}.png`;
       const id = cacheImage(data.image);
       if (action === 'retouche-fidele') originauxRetouche[id] = imageEnvoi;
       bloc.innerHTML = `<div class="resultat-titre">${escapeHtml(titre)}</div>
