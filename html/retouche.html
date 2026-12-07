@@ -672,7 +672,7 @@ document.getElementById('prompts-modal').addEventListener('click', (e) => {
   <div class="action-card" onclick="lancerAction('retouche-fidele')" data-action="retouche-fidele">
     <span class="emoji">💎</span>
     <div class="titre">Retouche fidèle</div>
-    <div class="desc">Même photo, bague nettoyée, lumière studio · garde le cadrage, le décor, la bague et la couleur du métal exacts</div>
+    <div class="desc">Ta vraie photo retouchée (poussières, netteté, lumière si trop sombre) · bague, gravure et couleurs strictement identiques · sans IA, gratuit, instantané</div>
   </div>
   <div class="action-card" onclick="lancerAction('fond-blanc')" data-action="fond-blanc">
     <span class="emoji">✂️</span>
@@ -1358,6 +1358,21 @@ async function lancerAction(action) {
         if (imageEnvoi.length > 3_500_000) imageEnvoi = await compresserImage(fichierActuel, 2000, 0.85);
       } catch { imageEnvoi = imageActuelle; }
     }
+    let data;
+    if (!isMulti && action === 'retouche-fidele') {
+      // Retouche fidèle SANS moteur IA : on retouche la vraie photo → la bague ne peut pas changer
+      etape = 'retouche sur la vraie photo';
+      bloc.querySelector('.resultat-titre').innerHTML = `<span class="loader"></span>${escapeHtml(titre)} — retouche de ta vraie photo…`;
+      let src = imageActuelle;
+      if (fichierActuel && imageActuelle === imageDuFichier) { try { src = await compresserImage(fichierActuel, 4000, 0.95); } catch {} }
+      imageEnvoi = src;
+      const im = await chargerImg(src);
+      await new Promise((ok) => setTimeout(ok, 30));
+      const res = RetoucheClassique.retoucheClassique(versImageData(im, im.naturalWidth, im.naturalHeight));
+      const cv = document.createElement('canvas'); cv.width = res.width; cv.height = res.height;
+      cv.getContext('2d').putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+      data = { image: cv.toDataURL('image/jpeg', 0.95) };
+    } else {
     const r = await fetch('/api/retouche-photo', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1368,10 +1383,10 @@ async function lancerAction(action) {
     etape = `réponse reçue (HTTP ${r.status})`;
     const text = await r.text();
     etape = 'parsing JSON';
-    let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON du serveur (HTTP ${r.status}). Début : « ${text.slice(0, 200)} »`); }
     if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    }
 
     if (action === 'multi-formats') {
       // Affichage en grille des 4 formats
@@ -1395,7 +1410,7 @@ async function lancerAction(action) {
       bloc.innerHTML = html;
     } else {
       if (!data.image) throw new Error('Pas d\'image retournée');
-      const fname = `mood-${action}-${Date.now()}.png`;
+      const fname = `mood-${action}-${Date.now()}.${action === 'retouche-fidele' ? 'jpg' : 'png'}`;
       const id = cacheImage(data.image);
       if (action === 'retouche-fidele') originauxRetouche[id] = imageEnvoi;
       bloc.innerHTML = `<div class="resultat-titre">${escapeHtml(titre)}</div>
@@ -1408,7 +1423,6 @@ async function lancerAction(action) {
             <div class="label">Après</div>
             <img id="img-${id}" src="${data.image}" alt="résultat">
             <button onclick="telechargerCache('${id}','${fname}')" class="btn-download" style="border:none;cursor:pointer;">⬇️ Télécharger</button>
-            ${action === 'retouche-fidele' ? `<button onclick="ouvrirProtection('${id}')" class="btn-download" style="border:none;cursor:pointer;margin-left:0.4rem;background:#2f4f6f;">🛡️ Garder la vraie bague</button>` : ''}
             ${htmlCorrection(id, format)}
           </div>
         </div>`;
@@ -1756,6 +1770,7 @@ async function retirerHisto(id) {
   </div>
 </div>
 <script src="/retouche-protection.js"></script>
+<script src="/retouche-classique.js"></script>
 <script>
 const originauxRetouche = {};
 let prot = { id: null, img: null, zones: [[]] };
