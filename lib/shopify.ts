@@ -460,7 +460,11 @@ export async function getOrderFulfillmentData(orderNameOrId: string): Promise<im
     }
   }
 
-  const lineItems: import("./types").FulfillmentLineItemData[] = ((o.line_items as Record<string, unknown>[]) ?? []).map((li) => {
+  // Articles retirés de la commande après la vente (current_quantity 0) : on ne les montre pas au rassemblement
+  const lignesActives = ((o.line_items as Record<string, unknown>[]) ?? [])
+    .filter((li) => li.current_quantity == null || Number(li.current_quantity) > 0);
+
+  const lineItems: import("./types").FulfillmentLineItemData[] = lignesActives.map((li) => {
     const lineItemId = li.id as number;
     const rawStatus = (li.fulfillment_status as string | null) ?? "unfulfilled";
     const fulfillmentStatus = (["fulfilled", "partial", "restocked"].includes(rawStatus) ? rawStatus : "unfulfilled") as import("./types").FulfillmentStatus;
@@ -469,7 +473,7 @@ export async function getOrderFulfillmentData(orderNameOrId: string): Promise<im
       lineItemId,
       productId: li.product_id as number,
       title: li.title as string,
-      quantity: li.quantity as number,
+      quantity: Number(li.current_quantity ?? li.quantity) || 0,
       fulfilledQuantity: lineItemToFulfilledQty.get(lineItemId) ?? 0,
       sku: (li.sku as string) ?? "",
       variantTitle: (li.variant_title as string) ?? "",
