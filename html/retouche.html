@@ -1397,6 +1397,7 @@ async function lancerAction(action) {
       if (!data.image) throw new Error('Pas d\'image retournée');
       const fname = `mood-${action}-${Date.now()}.png`;
       const id = cacheImage(data.image);
+      if (action === 'retouche-fidele') originauxRetouche[id] = imageEnvoi;
       bloc.innerHTML = `<div class="resultat-titre">${escapeHtml(titre)}</div>
         <div class="image-pair">
           <div class="image-col">
@@ -1407,6 +1408,7 @@ async function lancerAction(action) {
             <div class="label">Après</div>
             <img id="img-${id}" src="${data.image}" alt="résultat">
             <button onclick="telechargerCache('${id}','${fname}')" class="btn-download" style="border:none;cursor:pointer;">⬇️ Télécharger</button>
+            ${action === 'retouche-fidele' ? `<button onclick="ouvrirProtection('${id}')" class="btn-download" style="border:none;cursor:pointer;margin-left:0.4rem;background:#2f4f6f;">🛡️ Garder la vraie bague</button>` : ''}
             ${htmlCorrection(id, format)}
           </div>
         </div>`;
@@ -1732,6 +1734,88 @@ async function retirerHisto(id) {
   await fetch('/api/retouche-historique', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retirer', id }) });
   histoPhotos = histoPhotos.filter(x => x.id !== id);
   afficherHistorique();
+}
+</script>
+
+<div id="prot-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+  <div style="background:#fff;border-radius:12px;max-width:1100px;width:100%;max-height:95vh;overflow:auto;padding:1rem 1.2rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;">
+      <strong style="color:#b8975a;letter-spacing:0.05em;">🛡️ GARDER LA VRAIE BAGUE</strong>
+      <button onclick="fermerProtection()" style="border:none;background:none;font-size:1.4rem;cursor:pointer;">✕</button>
+    </div>
+    <p style="font-size:0.85rem;color:#555;margin:0.4rem 0 0.7rem;">Clique tout autour de ce qui ne doit pas changer (la bande alu, une gravure sur l'acier…), point par point. Dans ces zones, on garde ta vraie photo — couleur, grain et gravure — juste éclairée comme la retouche, et seuls les petits poils qui dépassent de la gravure sont effacés. Pour entourer toute la bague, tout reste exactement comme sur ta photo.</p>
+    <div style="position:relative;"><canvas id="prot-canvas" style="width:100%;height:auto;cursor:crosshair;border-radius:8px;display:block;"></canvas></div>
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.7rem;align-items:center;">
+      <button onclick="protZoneSuivante()" class="btn-download" style="border:none;cursor:pointer;background:#666;">➕ Autre zone</button>
+      <button onclick="protAnnulerPoint()" class="btn-download" style="border:none;cursor:pointer;background:#666;">↩️ Annuler le dernier point</button>
+      <button onclick="protToutEffacer()" class="btn-download" style="border:none;cursor:pointer;background:#666;">🗑️ Tout effacer</button>
+      <span style="flex:1"></span>
+      <span id="prot-etat" style="font-size:0.8rem;color:#555;"></span>
+      <button id="prot-go" onclick="appliquerProtection()" class="btn-download" style="border:none;cursor:pointer;">✅ Appliquer</button>
+    </div>
+  </div>
+</div>
+<script src="/retouche-protection.js"></script>
+<script>
+const originauxRetouche = {};
+let prot = { id: null, img: null, zones: [[]] };
+function chargerImg(src) { return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; }); }
+async function ouvrirProtection(id) {
+  if (!originauxRetouche[id]) { alert("Photo d'origine introuvable — relance la retouche."); return; }
+  prot = { id, img: await chargerImg(originauxRetouche[id]), zones: [[]] };
+  const c = document.getElementById('prot-canvas');
+  c.width = prot.img.naturalWidth; c.height = prot.img.naturalHeight;
+  document.getElementById('prot-modal').style.display = 'flex';
+  document.getElementById('prot-etat').textContent = '';
+  dessinerProtection();
+}
+function fermerProtection() { document.getElementById('prot-modal').style.display = 'none'; }
+function dessinerProtection() {
+  const c = document.getElementById('prot-canvas'), g = c.getContext('2d');
+  g.drawImage(prot.img, 0, 0);
+  const lw = Math.max(2, c.width / 400);
+  for (const z of prot.zones) {
+    if (!z.length) continue;
+    g.beginPath(); z.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y));
+    if (z.length > 2) { g.closePath(); g.fillStyle = 'rgba(0,200,120,0.28)'; g.fill(); }
+    g.strokeStyle = '#00c878'; g.lineWidth = lw; g.stroke();
+    for (const [x, y] of z) { g.beginPath(); g.arc(x, y, lw * 2.2, 0, 7); g.fillStyle = '#fff'; g.fill(); g.stroke(); }
+  }
+}
+document.getElementById('prot-canvas').addEventListener('click', (ev) => {
+  const c = ev.currentTarget, r = c.getBoundingClientRect();
+  const x = ((ev.clientX - r.left) / r.width) * c.width, y = ((ev.clientY - r.top) / r.height) * c.height;
+  prot.zones[prot.zones.length - 1].push([Math.round(x), Math.round(y)]);
+  dessinerProtection();
+});
+function protZoneSuivante() { if (prot.zones[prot.zones.length - 1].length) prot.zones.push([]); }
+function protAnnulerPoint() { const z = prot.zones[prot.zones.length - 1]; if (z.length) z.pop(); else if (prot.zones.length > 1) prot.zones.pop(); dessinerProtection(); }
+function protToutEffacer() { prot.zones = [[]]; dessinerProtection(); }
+function versImageData(img, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h);
+}
+async function appliquerProtection() {
+  const zones = prot.zones.filter((z) => z.length > 2);
+  const etat = document.getElementById('prot-etat'), btn = document.getElementById('prot-go');
+  if (!zones.length) { etat.textContent = 'Entoure au moins une zone (3 points minimum).'; return; }
+  btn.disabled = true; etat.textContent = '⏳ Calcul en cours (quelques secondes)…';
+  await new Promise((r) => setTimeout(r, 50));
+  try {
+    const eng = await chargerImg(imagesCache[prot.id]);
+    const W = prot.img.naturalWidth, H = prot.img.naturalHeight;
+    const o = versImageData(prot.img, W, H), e = versImageData(eng, eng.naturalWidth, eng.naturalHeight);
+    const r = RetoucheProtection.fusionProtegee(o, e, zones);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    c.getContext('2d').putImageData(new ImageData(r.data, W, H), 0, 0);
+    const url = c.toDataURL('image/jpeg', 0.95);
+    imagesCache[prot.id] = url;
+    const el = document.getElementById('img-' + prot.id); if (el) el.src = url;
+    garderDansHistorique(url, 'vraie bague gardée');
+    etat.textContent = ''; fermerProtection();
+  } catch (err) {
+    console.error('[protection]', err); etat.textContent = '⚠️ ' + String(err.message || err).slice(0, 80);
+  } finally { btn.disabled = false; }
 }
 </script>
 </body>
