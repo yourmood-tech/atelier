@@ -994,7 +994,30 @@ async function appelGemini(imageDataUrl: string, action: string, note?: string |
   }
 }
 
+// Le moteur d'images peut mettre 1 à 4 minutes : Safari coupe une requête restée muette ~60 s.
+// On renvoie donc tout de suite un flux qui envoie un espace toutes les 5 s (ignoré par JSON.parse),
+// puis le vrai résultat JSON à la fin. Le statut d'erreur passe dans le corps ({ error }).
 export async function POST(req: Request) {
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const battement = setInterval(() => { try { controller.enqueue(enc.encode(" ")); } catch {} }, 5000);
+      controller.enqueue(enc.encode(" "));
+      try {
+        const res = await traiterRetouche(req);
+        controller.enqueue(enc.encode(await res.text()));
+      } catch (e) {
+        controller.enqueue(enc.encode(JSON.stringify({ error: (e as Error)?.message || String(e) })));
+      } finally {
+        clearInterval(battement);
+        controller.close();
+      }
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
+}
+
+async function traiterRetouche(req: Request): Promise<Response> {
   if (!GEMINI_KEY)
     return NextResponse.json({ error: "GEMINI_API_KEY manquante côté serveur" }, { status: 500 });
 

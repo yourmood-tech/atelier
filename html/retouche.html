@@ -1058,7 +1058,7 @@ async function lancerProduitMultipleAuto() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}): ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     const fname = `mood-produit-multiple-${imagesMultiples.length}bagues-${Date.now()}.png`;
@@ -1247,7 +1247,7 @@ async function lancerRedimensionner(blocId) {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status})`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
     const id = cacheImage(data.image);
     const fname = `mood-redim-${sourceMm}mm-vers-${cibleMm}mm-${Date.now()}.png`;
@@ -1302,7 +1302,7 @@ async function lancerProduitMultiple() {
       let data;
       try { data = JSON.parse(text); }
       catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+      if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
       if (!data.image) throw new Error('Pas d\'image retournée');
 
       const fname = `mood-produit-multiple-${files.length}bagues-${Date.now()}.png`;
@@ -1343,6 +1343,12 @@ async function lancerAction(action) {
   bloc.id = blocId;
   bloc.innerHTML = `<div class="resultat-titre"><span class="loader"></span>${escapeHtml(titre)} — traitement IA…</div>`;
   resultsZone.insertBefore(bloc, resultsZone.firstChild);
+  const debutChrono = Date.now();
+  const chrono = setInterval(() => {
+    const t = bloc.querySelector('.chrono');
+    if (t) t.textContent = ` ${Math.round((Date.now() - debutChrono) / 1000)} s`;
+  }, 1000);
+  bloc.querySelector('.resultat-titre').insertAdjacentHTML('beforeend', '<span class="chrono"> 0 s</span> <span style="opacity:.6;font-size:.8em">(1 à 3 min, tu peux attendre ici)</span>');
 
   let etape = 'init';
   try {
@@ -1372,7 +1378,7 @@ async function lancerAction(action) {
     etape = 'parsing JSON';
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON du serveur (HTTP ${r.status}). Début : « ${text.slice(0, 200)} »`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     }
 
     if (action === 'multi-formats') {
@@ -1419,6 +1425,7 @@ async function lancerAction(action) {
       <div class="erreur">⚠️ Erreur (étape : ${escapeHtml(etape)}) : ${escapeHtml(e.message || String(e))}</div>`;
     console.error('Retouche photo error', { etape, error: e });
   } finally {
+    clearInterval(chrono);
     card.classList.remove('loading');
   }
 }
@@ -1507,7 +1514,7 @@ async function lancerStyleMood() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON du serveur (HTTP ${r.status}). Début : « ${text.slice(0, 200)} »`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error("Pas d'image retournée");
 
     const fname = `mood-style-${Date.now()}.png`;
@@ -1568,7 +1575,7 @@ async function lancerVideo360() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}). Début : « ${text.slice(0, 200)} »`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.requestId) throw new Error('Pas de requestId reçu');
 
     const requestId = data.requestId;

@@ -1444,7 +1444,7 @@ async function genererDesign() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON du serveur (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     const nomProjet = document.getElementById('projet-nom')?.value?.trim() || 'mood-design';
@@ -1935,7 +1935,7 @@ async function appliquerModification(imgId, filename) {
     let data;
     try { data = JSON.parse(respText); }
     catch { throw new Error(`Réponse non-JSON : ${respText.slice(0, 150)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     // Remplacer l'image affichée et mettre à jour le cache
@@ -2034,7 +2034,7 @@ async function lancerTransformLibre() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     const tId = 'transform-' + Date.now();
@@ -2110,7 +2110,7 @@ async function lancerCompose() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     const tId = 'compose-' + Date.now();
@@ -2180,7 +2180,7 @@ async function lancerRecolor() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     const tId = 'recolor-' + Date.now();
@@ -2255,7 +2255,7 @@ async function lancerRedimDesign() {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas d\'image retournée');
 
     const redimId = 'redim-' + Date.now();
@@ -2569,7 +2569,7 @@ async function lancerExtractionPlan(imgId, blocId) {
     let data;
     try { data = JSON.parse(text); }
     catch { throw new Error(`Réponse non-JSON (HTTP ${r.status}) : ${text.slice(0, 200)}`); }
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
     if (!data.image) throw new Error('Pas de motif retourné');
 
     testZone.innerHTML = '<div style="font-size:0.85rem;color:#92400e;"><span class="loader"></span> Étape 2/2 : composition du plan…</div>';
