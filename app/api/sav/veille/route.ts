@@ -94,14 +94,14 @@ async function chasserLesSpams(essai: boolean): Promise<{ sortis: SortiSpam[]; j
 }
 
 // Délais (décision Philippe 08.12.2026) : TOUTE demande de délai ouverte (équipe « Délais de livraison »)
-// est attribuée à Philippe à chaque passage, même si quelqu'un d'autre l'avait déjà.
+// QUI N'A ENCORE PERSONNE est attribuée à Philippe à chaque passage. Celles déjà attribuées à quelqu'un restent où elles sont.
 const VUE_DELAIS_OUVERTS = 2371957;   // vue Gorgias « Délais ouverts (robot) » : équipe 4403 + ouvert
 const PHILIPPE = 15486626;
 
 async function attribuerDelaisAPhilippe(essai: boolean): Promise<{ attribues: Attribue[]; echecs: { id: number; erreur: string }[] }> {
   const attribues: Attribue[] = []; const echecs: { id: number; erreur: string }[] = [];
   for (const t of await ticketsCompletsDeLaVue(VUE_DELAIS_OUVERTS)) {
-    if ((t.assignee_user as { id?: number } | null)?.id === PHILIPPE) continue;
+    if ((t.assignee_user as { id?: number } | null)?.id) continue;   // déjà chez quelqu'un (Philippe compris) : on ne touche pas
     const id = Number(t.id);
     try {
       if (!essai) await assignTicket(id, PHILIPPE);
