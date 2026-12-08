@@ -165,3 +165,24 @@ export async function sendEmailReply(p: {
     body_html: html,
   });
 }
+
+/** Spams récents (vue « Spam »), du plus récent au plus ancien, arrêt dès qu'on dépasse `depuisMs`. */
+export async function spamsRecents(viewId: number, depuisMs: number): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < 5; i++) {
+    const d = await gorgiasGet(`/views/${viewId}/items?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`) as { data?: Record<string, unknown>[]; meta?: { next_items?: string | null } };
+    const page = d.data ?? [];
+    out.push(...page);
+    const plusAncien = page.reduce((m, t) => Math.min(m, new Date(String(t.created_datetime || 0)).getTime()), Date.now());
+    if (plusAncien < Date.now() - depuisMs) break;
+    cursor = d.meta?.next_items ? new URL(d.meta.next_items, "https://x").searchParams.get("cursor") : null;
+    if (!cursor) break;
+  }
+  return out.filter((t) => new Date(String(t.last_received_message_datetime || t.created_datetime || 0)).getTime() >= Date.now() - depuisMs);
+}
+
+/** Sort un ticket des spams et le range dans « Nouveaux tickets » (ouvert, sans personne, sans équipe). */
+export async function sortirDuSpam(ticketId: number): Promise<void> {
+  await gorgiasPut(`/tickets/${ticketId}`, { spam: false, status: "open", assignee_user: null, assignee_team: null });
+}
