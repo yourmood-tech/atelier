@@ -15,44 +15,28 @@ export const maxDuration = 120;
 // Chaque attente n'est signalée qu'une fois ; un rappel groupé part le matin à 9h s'il reste du retard.
 // Lancement à la main : ?cle=… (SAV_POSTE_CLE), &essai=1 pour voir sans écrire sur Slack ni attribuer.
 //
-// Attribution (décision Philippe 12.11.2026) : à chaque passage, les demandes ouvertes de la vue
+// Attribution — REMPLACÉE le 08.12.2026 (voir attribuerSansPersonne). Historique : (décision Philippe 12.11.2026) : à chaque passage, les demandes ouvertes de la vue
 // « SAV - division 5 » qui n'ont encore personne sont attribuées à Marlène — de jour comme de nuit.
 //
 // Élargi (décision Philippe 25.11.2026) : aussi les emails/chats de clientes ouverts qui n'ont NI personne
 // NI équipe (vue « Unassigned »), sauf WhatsApp/concours et les mêmes exclusions que la vue division 5 —
 // avant, ces demandes n'arrivaient chez personne (ex. 10 emails du 15 au 25.11).
-const VUE_SAV_DIVISION_5 = 259906;
 const VUE_SANS_PERSONNE = 1408972;
 // Élargi encore (Philippe 25.11.2026) : l'équipe « Service Client » sans personne va aussi chez Marlène.
 const EQUIPE_SERVICE_CLIENT = 4379;
-const FENETRE_MS = 3 * 24 * 3600 * 1000;
 const MARLENE = 1174596829;   // agent Gorgias de Marlène Epars
-const CANAUX_CLIENTES = new Set(["email", "chat", "contact_form", "help-center"]);
-const ETIQUETTES_EXCLUES = new Set(["concours", "whatsapp", "klaviyo-whatsapp", "jeu whatsapp", "concours facebook",
-  "en attente de réponse client", "division 1: cv retenu", "nino", "partnership_interest", "senegal", "byjuno", "division 1: ethique"]);
 
-function sansEquipeAPrendre(t: Record<string, unknown>): boolean {
-  const equipe = (t.assignee_team as { id?: number } | null)?.id;
-  if (equipe && equipe !== EQUIPE_SERVICE_CLIENT) return false;
-  // seulement les demandes des 3 derniers jours (Philippe 25.11.2026) ; les plus vieilles ont été fermées à la main
-  const recu = String(t.last_received_message_datetime || t.created_datetime || "");
-  if (!recu || Date.now() - new Date(recu).getTime() > FENETRE_MS) return false;
-  if (!CANAUX_CLIENTES.has(String(t.channel))) return false;
-  const tags = ((t.tags as { name: string }[]) ?? []).map((x) => x.name.toLowerCase());
-  return !tags.some((x) => ETIQUETTES_EXCLUES.has(x));
-}
 
 type Attribue = { id: number; client: string; sujet: string };
 
 async function attribuerSansPersonne(essai: boolean): Promise<{ attribues: Attribue[]; echecs: { id: number; erreur: string }[] }> {
   const attribues: Attribue[] = []; const echecs: { id: number; erreur: string }[] = [];
-  const division5 = await ticketsCompletsDeLaVue(VUE_SAV_DIVISION_5);
-  const sansEquipe = (await ticketsCompletsDeLaVue(VUE_SANS_PERSONNE)).filter(sansEquipeAPrendre);
-  const vus = new Set<number>();
-  for (const t of [...division5, ...sansEquipe]) {
+  // Règle Philippe 08.12.2026 : SEULEMENT les tickets ouverts de l'équipe « Service Client » sans personne.
+  // Tout le reste (sans équipe = « Nouveaux tickets », division 5, etc.) n'est plus attribué automatiquement.
+  const aPrendre = (await ticketsCompletsDeLaVue(VUE_SANS_PERSONNE))
+    .filter((t) => (t.assignee_team as { id?: number } | null)?.id === EQUIPE_SERVICE_CLIENT);
+  for (const t of aPrendre) {
     if ((t.assignee_user as { id?: number } | null)?.id) continue;
-    if (vus.has(Number(t.id))) continue;
-    vus.add(Number(t.id));
     const id = Number(t.id);
     try {
       if (!essai) await assignTicket(id, MARLENE);
