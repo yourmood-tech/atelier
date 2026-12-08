@@ -93,6 +93,27 @@ async function chasserLesSpams(essai: boolean): Promise<{ sortis: SortiSpam[]; j
   return { sortis, juges, echecs };
 }
 
+// Délais (décision Philippe 08.12.2026) : TOUTE demande de délai ouverte (équipe « Délais de livraison »)
+// est attribuée à Philippe à chaque passage, même si quelqu'un d'autre l'avait déjà.
+const VUE_DELAIS_OUVERTS = 2371957;   // vue Gorgias « Délais ouverts (robot) » : équipe 4403 + ouvert
+const PHILIPPE = 15486626;
+
+async function attribuerDelaisAPhilippe(essai: boolean): Promise<{ attribues: Attribue[]; echecs: { id: number; erreur: string }[] }> {
+  const attribues: Attribue[] = []; const echecs: { id: number; erreur: string }[] = [];
+  for (const t of await ticketsCompletsDeLaVue(VUE_DELAIS_OUVERTS)) {
+    if ((t.assignee_user as { id?: number } | null)?.id === PHILIPPE) continue;
+    const id = Number(t.id);
+    try {
+      if (!essai) await assignTicket(id, PHILIPPE);
+      const c = (t.customer as Record<string, unknown>) ?? {};
+      attribues.push({ id, client: String(c.name || c.email || "cliente"), sujet: String(t.subject || "(sans sujet)").slice(0, 70) });
+    } catch (e) {
+      echecs.push({ id, erreur: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { attribues, echecs };
+}
+
 const POSTES: { nom: string; vue: number }[] = (() => {
   try { const v = JSON.parse(process.env.SAV_VEILLE_POSTES ?? ""); if (Array.isArray(v) && v.length) return v; } catch { /* défaut */ }
   return [{ nom: "Marlène", vue: 2227936 }];   // vue Gorgias privée « Marlene » = son inbox
@@ -146,6 +167,7 @@ export async function GET(req: NextRequest) {
   const essai = p.get("essai") === "1";
   try {
     // d'abord attribuer, pour que les nouvelles demandes entrent aussitôt dans l'inbox de Marlène
+    const delais = await attribuerDelaisAPhilippe(essai);
     const attribution = await attribuerSansPersonne(essai);
     // les vraies clientes repêchées dans les spams vont dans « Nouveaux tickets » (jamais attribuées d'office)
     let spams: Awaited<ReturnType<typeof chasserLesSpams>> | { erreur: string };
@@ -170,7 +192,7 @@ export async function GET(req: NextRequest) {
       if (envoye) for (const r of retards) await kv.set(`sav:alerte:${r.id}:${r.depuis}`, 1, { ex: 86400 * 30 });
       raison = envoye ? "envoyé" : "rien de nouveau";
     }
-    return NextResponse.json({ ok: true, attribution: { ...attribution, essai }, spams, ouverts, retards, envoye, raison });
+    return NextResponse.json({ ok: true, attribution: { ...attribution, essai }, delais, spams, ouverts, retards, envoye, raison });
   } catch (e) {
     return NextResponse.json({ erreur: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
