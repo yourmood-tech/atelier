@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { kv } from "@vercel/kv";
 import { estCron } from "@/lib/est-cron";
-import { ticketsCompletsDeLaVue, getTicketMessages, assignTicket } from "@/lib/gorgias";
+import { ticketsCompletsDeLaVue, getTicketMessages, assignTicket, spamsRecents, sortirDuSpam } from "@/lib/gorgias";
+import { callClaudeJson } from "@/lib/claude-ai";
 import { heuresOuvrees, estWeekEnd, heureSuisse } from "@/lib/sav/heures";
 
 export const runtime = "nodejs";
@@ -47,6 +48,49 @@ async function attribuerSansPersonne(essai: boolean): Promise<{ attribues: Attri
     }
   }
   return { attribues, echecs };
+}
+
+// Chasse aux spams (décision Philippe 08.12.2026) : à chaque passage, les tickets classés « spam » par Gorgias
+// des 48 dernières heures sont relus par Claude ; les vraies demandes de clientes sont remises dans
+// « Nouveaux tickets » (ouvert, sans personne, sans équipe). Chaque ticket n'est jugé qu'une fois par message reçu.
+const VUE_SPAM = 1408977;
+const FENETRE_SPAM_MS = 48 * 3600 * 1000;
+
+const CONSIGNE_SPAM = `Tu tries la boîte de support de mood, marque suisse de bagues interchangeables (site yourmood.net, boutiques à Orbe, Fribourg, Zermatt, Zurich, Carouge, Martigny).
+Gorgias a classé ce message en SPAM. Dis s'il s'agit en réalité d'une VRAIE CLIENTE (ou client) qui écrit à mood.
+
+VRAIE CLIENTE (cliente=true) : quelqu'un qui parle de SA commande, de son produit, d'une livraison, d'un délai, d'une taille, d'un échange, d'un retour, d'une réparation (pierre tombée…), d'une annulation, d'un code promo qui ne marche pas, d'une facture mood, de la newsletter mood (trop d'emails, n'en reçoit plus), qui répond à un email de mood (« Re: Commande #40xxxx », « Re: Confirmation »), ou qui pose une question précise sur un produit mood. Souvent un numéro de commande, une adresse personnelle suisse/française/allemande (bluewin, gmx, hotmail, icloud…), un ton personnel.
+
+PAS UNE CLIENTE (cliente=false) : agences et freelances (site web, SEO, pub, Instagram, « je peux t'apporter X commandes », commission), fournisseurs et fabricants qui proposent leurs produits, salons, prêts et crédits, dons et héritages, faux avis Meta/Facebook/CapCut/badge bleu/droits d'auteur, fausses factures PayPal/Microsoft/Amazon/DHL/Hermes/OVH/Shopify, messages de « produit défectueux » GÉNÉRIQUES sans numéro de commande ni nom de produit (arnaque connue), questions d'une ligne sans contexte (« do you ship to L.A.? », « can I order from France? », « can I confirm? »), messages d'erreur de livraison (mailer-daemon), réponses automatiques d'absence, newsletters d'autres entreprises.
+
+En cas de doute réel sur une personne qui semble parler d'un achat mood → cliente=true.
+Réponds en JSON : {"cliente": true|false, "raison": "quelques mots"}`;
+
+type SortiSpam = { id: number; client: string; sujet: string; raison: string };
+
+async function chasserLesSpams(essai: boolean): Promise<{ sortis: SortiSpam[]; juges: number; echecs: { id: number; erreur: string }[] }> {
+  const sortis: SortiSpam[] = []; const echecs: { id: number; erreur: string }[] = [];
+  let juges = 0;
+  const spams = await spamsRecents(VUE_SPAM, FENETRE_SPAM_MS);
+  for (const t of spams) {
+    const id = Number(t.id);
+    const cle = `sav:spam-juge:${id}:${String(t.last_received_message_datetime || t.created_datetime || "")}`;
+    if (!essai && (await kv.get(cle))) continue;
+    const c = (t.customer as Record<string, unknown>) ?? {};
+    const texte = `Expéditeur : ${String(c.email || "?")} (${String(c.name || "")})\nSujet : ${String(t.subject || "(sans sujet)")}\nCanal : ${String(t.channel || "")}\nDébut du message : ${String(t.excerpt || "").replace(/\s+/g, " ").slice(0, 1200)}`;
+    const avis = (await callClaudeJson<{ cliente?: boolean; raison?: string }>({ prompt: `${CONSIGNE_SPAM}\n\n---\n${texte}`, model: "claude-haiku-5-5", temperature: 0, maxTokens: 120 }))
+      ?? (await callClaudeJson<{ cliente?: boolean; raison?: string }>({ prompt: `${CONSIGNE_SPAM}\n\n---\n${texte}`, temperature: 0, maxTokens: 120 }));
+    if (!avis || typeof avis.cliente !== "boolean") { echecs.push({ id, erreur: "pas d'avis de Claude" }); continue; }
+    juges++;
+    try {
+      if (avis.cliente && !essai) await sortirDuSpam(id);
+      if (avis.cliente) sortis.push({ id, client: String(c.name || c.email || "cliente"), sujet: String(t.subject || "(sans sujet)").slice(0, 70), raison: String(avis.raison || "") });
+      if (!essai) await kv.set(cle, avis.cliente ? "cliente" : "spam", { ex: 86400 * 30 });
+    } catch (e) {
+      echecs.push({ id, erreur: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { sortis, juges, echecs };
 }
 
 const POSTES: { nom: string; vue: number }[] = (() => {
@@ -103,6 +147,9 @@ export async function GET(req: NextRequest) {
   try {
     // d'abord attribuer, pour que les nouvelles demandes entrent aussitôt dans l'inbox de Marlène
     const attribution = await attribuerSansPersonne(essai);
+    // les vraies clientes repêchées dans les spams vont dans « Nouveaux tickets » (jamais attribuées d'office)
+    let spams: Awaited<ReturnType<typeof chasserLesSpams>> | { erreur: string };
+    try { spams = await chasserLesSpams(essai); } catch (e) { spams = { erreur: e instanceof Error ? e.message : String(e) }; }
     const { retards, ouverts } = await enRetard();
     const maintenant = new Date();
     const silence = estWeekEnd(maintenant) || heureSuisse(maintenant) < 8 || heureSuisse(maintenant) >= 19;
@@ -123,7 +170,7 @@ export async function GET(req: NextRequest) {
       if (envoye) for (const r of retards) await kv.set(`sav:alerte:${r.id}:${r.depuis}`, 1, { ex: 86400 * 30 });
       raison = envoye ? "envoyé" : "rien de nouveau";
     }
-    return NextResponse.json({ ok: true, attribution: { ...attribution, essai }, ouverts, retards, envoye, raison });
+    return NextResponse.json({ ok: true, attribution: { ...attribution, essai }, spams, ouverts, retards, envoye, raison });
   } catch (e) {
     return NextResponse.json({ erreur: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
