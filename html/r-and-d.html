@@ -629,6 +629,7 @@
 <div id="rd-tabs" style="display:flex;gap:.5rem;justify-content:center;margin:.7rem 0 .4rem;">
   <button id="tab-planning" class="rd-tab actif" onclick="montrerVue('planning')">📅 Planning</button>
   <button id="tab-bp" class="rd-tab" onclick="montrerVue('bp')">✍️ Mon BP du jour</button>
+  <button id="tab-mb" class="rd-tab" onclick="montrerVue('mb')">🎨 Moodboards de l'année</button>
 </div>
 
 <div style="text-align:right;margin:-0.8rem 0 0.8rem 0;">
@@ -839,6 +840,348 @@
   </div>
   <p style="text-align:center;font-size:.7rem;color:var(--gris);margin-top:1rem;">Tout est enregistré sur cet appareil · une nouvelle feuille chaque jour 🤍</p>
 </div>
+
+<style>
+  .mb-top{display:flex;align-items:center;justify-content:center;gap:10px;margin:.4rem 0 1rem;flex-wrap:wrap;}
+  .mb-annee{font-family:'Playfair Display',serif;font-size:1.7rem;font-weight:700;min-width:90px;text-align:center;}
+  .mb-defile{overflow-x:auto;padding-bottom:8px;}
+  .mb-plan{display:grid;grid-template-columns:repeat(12,minmax(92px,1fr));min-width:1150px;background:#fffdf8;border:1px solid #eadfcd;border-radius:18px;overflow:hidden;}
+  .mb-m{padding:9px 4px;text-align:center;font-size:.78rem;text-transform:capitalize;color:#8a7552;letter-spacing:.3px;border-bottom:1px solid #eadfcd;cursor:default;transition:background .15s;}
+  .mb-m.actuel{color:var(--noir);font-weight:700;background:#f6ecd9;}
+  .mb-m.survol{background:#efdfc2;}
+  .mb-s{border-left:1px solid #e3d5bd;display:flex;flex-direction:column;min-width:0;}
+  .mb-s-nom{font-family:'Playfair Display',serif;font-size:1.25rem;font-weight:700;font-style:italic;border:none;background:transparent;width:100%;text-align:center;padding:10px 6px 2px;outline:none;color:#3a2f22;}
+  .mb-bulles{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;align-content:flex-start;padding:10px 10px 12px;min-height:150px;transition:background .15s;}
+  .mb-bulles.survol{background:rgba(201,169,110,.18);}
+  .mb-bulle{display:flex;align-items:center;gap:7px;background:#fff;border:2px solid #c9a96e;border-radius:999px;padding:4px 13px 4px 4px;cursor:pointer;max-width:100%;box-shadow:0 1px 4px rgba(90,70,40,.08);transition:transform .12s,box-shadow .12s;}
+  .mb-bulle:hover{transform:translateY(-2px);box-shadow:0 5px 14px rgba(90,70,40,.15);}
+  .mb-bulle.glisse{opacity:.35;}
+  .mb-bulle.st-valide{border-color:#8fae7e;} .mb-bulle.st-sorti{border-color:#2a2a2a;} .mb-bulle.st-cours{border-color:#d9a441;} .mb-bulle.st-idee{border-style:dashed;}
+  .mb-rond{width:34px;height:34px;border-radius:50%;flex:none;background:#efe6d6 center/cover no-repeat;border:1px solid rgba(0,0,0,.06);}
+  .mb-bulle-t{font-size:.84rem;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;}
+  .mb-bulle-m{font-size:.64rem;color:var(--gris);text-transform:capitalize;}
+  .mb-plus{border:1px dashed #cdbb9c;background:transparent;border-radius:999px;padding:5px 12px;cursor:pointer;color:#8a7552;font-size:.8rem;align-self:center;}
+  .mb-bloc{padding:8px 12px 10px;border-top:1px dashed #e3d5bd;}
+  .mb-bloc-t{font-size:.66rem;text-transform:uppercase;letter-spacing:.8px;color:#a08a64;margin-bottom:4px;}
+  .mb-tache{display:flex;align-items:center;gap:5px;font-size:.82rem;}
+  .mb-tache .fl{color:#c9a96e;font-weight:700;}
+  .mb-tache input[type=checkbox]{accent-color:#c9a96e;margin:0;flex:none;}
+  .mb-tache input[type=text]{flex:1;min-width:0;border:none;background:transparent;font-size:.82rem;padding:3px 0;outline:none;font-family:inherit;}
+  .mb-tache.fait input[type=text]{text-decoration:line-through;color:#aaa;}
+  .mb-tache .x{border:none;background:none;color:#c7b89c;cursor:pointer;opacity:0;padding:0 2px;}
+  .mb-tache:hover .x{opacity:1;}
+  .mb-tache-ajout{width:100%;border:none;border-bottom:1px dotted #d8c9ad;background:transparent;font-size:.8rem;padding:4px 0;outline:none;font-family:inherit;}
+  .mb-snotes{width:100%;min-height:62px;border:none;background:transparent;resize:vertical;font-size:.82rem;font-family:inherit;outline:none;color:#4b3f30;line-height:1.35;}
+  .mb-theme{margin-top:auto;padding:9px 12px;border-top:1px solid #e3d5bd;}
+  .mb-theme input{width:100%;border:none;background:transparent;font-family:'Playfair Display',serif;font-style:italic;font-size:.95rem;text-align:center;outline:none;color:#5b4a33;}
+  .mb-statut{font-size:.66rem;padding:1px 7px;border-radius:999px;background:#eee;}
+  .mb-voile{position:fixed;inset:0;background:rgba(20,16,12,.55);z-index:1000;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:30px 12px;}
+  .mb-voile.ouvert{display:flex;}
+  .mb-ed{background:#fffdf9;border-radius:18px;width:min(1100px,100%);padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);position:relative;}
+  .mb-ed.depot{outline:3px dashed var(--or);outline-offset:-10px;}
+  .mb-ed-titre{font-size:1.5rem;font-weight:700;border:none;background:transparent;width:100%;padding:4px 0;border-bottom:1px solid #eadfcd;outline:none;}
+  .mb-ligne{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0;align-items:center;}
+  .mb-ligne label{font-size:.75rem;color:var(--gris);display:flex;flex-direction:column;gap:3px;}
+  .mb-ligne select,.mb-ligne input[type=text]{padding:7px 9px;border:1px solid #e3d9c6;border-radius:9px;font-size:.88rem;background:#fff;}
+  .mb-couleurs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  .mb-couleur{position:relative;width:34px;height:34px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #ddd;overflow:hidden;}
+  .mb-couleur input{position:absolute;inset:-6px;width:46px;height:46px;border:none;cursor:pointer;}
+  .mb-couleur button{position:absolute;top:-2px;right:-2px;display:none;}
+  .mb-images{columns:4 200px;column-gap:10px;margin-top:10px;}
+  .mb-img{break-inside:avoid;margin-bottom:10px;position:relative;border-radius:10px;overflow:hidden;background:#f3eee6;}
+  .mb-img img{width:100%;display:block;cursor:zoom-in;}
+  .mb-img .mb-x{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:50%;width:24px;height:24px;cursor:pointer;opacity:0;transition:opacity .15s;}
+  .mb-img .mb-une{position:absolute;top:6px;left:6px;background:rgba(255,255,255,.85);border:none;border-radius:999px;font-size:.68rem;padding:2px 8px;cursor:pointer;opacity:0;transition:opacity .15s;}
+  .mb-img:hover .mb-x,.mb-img:hover .mb-une{opacity:1;}
+  .mb-img.charge{min-height:120px;display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--gris);}
+  .mb-ajout{border:2px dashed #d8c9ad;border-radius:12px;padding:18px;text-align:center;color:#8a7552;cursor:pointer;margin-top:10px;font-size:.88rem;}
+  .mb-notes{width:100%;min-height:90px;border:1px solid #e3d9c6;border-radius:10px;padding:10px;font-size:.9rem;font-family:inherit;margin-top:6px;}
+  .mb-fermer{position:absolute;top:14px;right:16px;border:none;background:transparent;font-size:1.6rem;cursor:pointer;color:#8a7552;}
+  .mb-etat{font-size:.75rem;color:var(--gris);}
+  .mb-loupe{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:1100;display:none;align-items:center;justify-content:center;cursor:zoom-out;}
+  .mb-loupe img{max-width:94vw;max-height:94vh;border-radius:8px;}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap">
+<div id="vue-mb" style="display:none;">
+  <div class="mb-top">
+    <button class="outline" onclick="mbAnnee(-1)">‹</button>
+    <span class="mb-annee" id="mb-annee"></span>
+    <button class="outline" onclick="mbAnnee(1)">›</button>
+    <button onclick="mbNouveau(null)">＋ Nouveau moodboard</button>
+    <span class="mb-etat" id="mb-sync"></span>
+  </div>
+  <div class="mb-defile"><div class="mb-plan" id="mb-grille"></div></div>
+  <p style="text-align:center;font-size:.7rem;color:var(--gris);margin-top:1rem;">Clique une bulle pour ouvrir son moodboard · glisse-la vers une autre saison ou sur un mois pour la replanifier · tout s'enregistre tout seul, partagé avec l'équipe 🤍</p>
+</div>
+
+<div class="mb-voile" id="mb-voile" onclick="if(event.target===this)mbFermer()">
+  <div class="mb-ed" id="mb-ed">
+    <button class="mb-fermer" onclick="mbFermer()" title="Fermer">×</button>
+    <input class="mb-ed-titre" id="mb-titre" placeholder="Nom du moodboard… (ex. Saint-Valentin)" oninput="mbChamp('titre',this.value)">
+    <div class="mb-ligne">
+      <label>Mois<select id="mb-mois" onchange="mbChamp('mois',+this.value)"></select></label>
+      <label>Année<select id="mb-an" onchange="mbChamp('annee',+this.value)"></select></label>
+      <label>Sortie prévue<input type="text" id="mb-sortie" placeholder="ex. 13 février" oninput="mbChamp('sortie',this.value)"></label>
+      <label>Collection / thème<input type="text" id="mb-theme" placeholder="ex. Aura, minis…" oninput="mbChamp('theme',this.value)"></label>
+      <label>Où on en est<select id="mb-statut" onchange="mbChamp('statut',this.value)">
+        <option value="idee">💭 Idée</option><option value="cours">✏️ En cours</option><option value="valide">✅ Validé</option><option value="sorti">🚀 Sorti</option>
+      </select></label>
+      <span class="mb-etat" id="mb-etat" style="margin-left:auto;"></span>
+    </div>
+    <div class="mb-ligne"><span style="font-size:.75rem;color:var(--gris);">Couleurs</span><div class="mb-couleurs" id="mb-couleurs"></div></div>
+    <div class="mb-ajout" onclick="document.getElementById('mb-fichiers').click()">📷 Ajouter des images — clique, glisse-les ici, ou colle-les (⌘V)</div>
+    <input type="file" id="mb-fichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterFichiers(this.files);this.value=''">
+    <div class="mb-images" id="mb-images"></div>
+    <div style="margin-top:12px;font-size:.75rem;color:var(--gris);">Notes</div>
+    <textarea class="mb-notes" id="mb-notes" placeholder="Inspirations, matières, idées de compos, textes…" oninput="mbChamp('notes',this.value)"></textarea>
+    <div style="display:flex;justify-content:space-between;margin-top:14px;">
+      <button class="danger outline" onclick="mbSupprimer()">🗑️ Supprimer ce moodboard</button>
+      <button onclick="mbFermer()">Terminé</button>
+    </div>
+  </div>
+</div>
+<div class="mb-loupe" id="mb-loupe" onclick="this.style.display='none'"><img id="mb-loupe-img"></div>
+
+<script>
+/* Moodboards de l'année — partagés (rangement en ligne), images envoyées dans les fichiers Shopify */
+var MB = { boards: [], annee: new Date().getFullYear(), ouvert: null, minuteur: null, glisse: null, charge: false };
+var MB_MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+var MB_STATUTS = { idee: '💭 Idée', cours: '✏️ En cours', valide: '✅ Validé', sorti: '🚀 Sorti' };
+function mbEsc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function mbUid(){ return 'mb' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+var MB_DEF = [
+  { nom: 'Hiver', debut: 0, fin: 0, teinte: '#eef2f6' },
+  { nom: 'Printemps', debut: 1, fin: 3, teinte: '#fbf0f2' },
+  { nom: 'Été', debut: 4, fin: 7, teinte: '#fdf5e6' },
+  { nom: 'Automne', debut: 8, fin: 9, teinte: '#f8ece1' },
+  { nom: 'Noël', debut: 10, fin: 11, teinte: '#f7e9e9' }
+];
+/* ta feuille papier 2027, reprise telle quelle au premier passage */
+var MB_PAPIER_2027 = {
+  saisons: [
+    { theme: 'hiver', taches: [], notes: '' },
+    { theme: 'amour, lune, rose, sakura', taches: ['coll droit des femmes','joaillerie SV','coll SV','Duo coffret et pavé ?','joaillerie printemps','coll printemps'], notes: 'pavé → autre couleur ? Thème violet Purple !!!\ncollection autour de la pierre violette' },
+    { theme: 'musique, vacances', taches: [], notes: '' },
+    { theme: 'feuille, arbre', taches: [], notes: '' },
+    { theme: 'Noël, hiver', taches: [], notes: '' }
+  ],
+  bulles: [['2027',0],['Hiver',0],['St. Valentin',1],['Droit des femmes',2],['Printemps',3],['Musique',4],['Été',5],['Vacances',6],['Plage',7],['Automne',8],['Halloween',9],['BF',10],['Noël',11],["Droit de l'H",11],['Nouvel an',11]]
+};
+MB.saisons = {}; MB.minS = null;
+if (new Date().getMonth() >= 9) MB.annee = new Date().getFullYear() + 1; // dès octobre on prépare l'année suivante
+
+async function mbCharger(){
+  document.getElementById('mb-sync').textContent = '⏳ Chargement…';
+  try {
+    var r = await fetch('/api/r-and-d/moodboards', { cache: 'no-store' });
+    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    MB.boards = j.boards || []; MB.charge = true;
+    MB.saisons = {}; Object.keys(j.saisons || {}).forEach(function(k){ if (j.saisons[k] && j.saisons[k].saisons) MB.saisons[k] = j.saisons[k].saisons; });
+    document.getElementById('mb-sync').textContent = '';
+    mbReprendrePapier();
+  } catch(e) { document.getElementById('mb-sync').textContent = '⚠️ Pas pu charger : ' + e.message; }
+  mbRendre();
+}
+function mbReprendrePapier(){
+  if (MB.saisons['2027'] || MB.boards.some(function(b){ return b.annee === 2027; })) return;
+  MB.saisons['2027'] = MB_DEF.map(function(d, i){ var p = MB_PAPIER_2027.saisons[i];
+    return { nom: d.nom, debut: d.debut, fin: d.fin, teinte: d.teinte, theme: p.theme, notes: p.notes, taches: p.taches.map(function(t){ return { t: t, fait: false }; }) }; });
+  mbEnvoyerSaisons(2027);
+  MB_PAPIER_2027.bulles.forEach(function(x, i){
+    var b = { id: mbUid() + i, titre: x[0], annee: 2027, mois: x[1], statut: 'idee', sortie: '', theme: '', couleurs: [], notes: '', images: [], ordre: Date.now() + i };
+    MB.boards.push(b); mbEnvoyer(b);
+  });
+}
+function mbAnnee(n){ MB.annee += n; mbRendre(); }
+function mbSaisons(){
+  var k = String(MB.annee);
+  if (!MB.saisons[k]) MB.saisons[k] = MB_DEF.map(function(d){ return { nom: d.nom, debut: d.debut, fin: d.fin, teinte: d.teinte, theme: '', notes: '', taches: [] }; });
+  return MB.saisons[k];
+}
+function mbCouvUrl(b){ var im = (b.images||[]).filter(function(x){return x.url;})[0]; return im ? im.url : ''; }
+
+function mbRendre(){
+  document.getElementById('mb-annee').textContent = MB.annee;
+  var auj = new Date(), S = mbSaisons(), h = '';
+  // ligne des mois
+  for (var m = 0; m < 12; m++) {
+    var act = (auj.getFullYear() === MB.annee && auj.getMonth() === m) ? ' actuel' : '';
+    h += '<div class="mb-m'+act+'" title="Dépose une bulle ici pour la mettre en '+MB_MOIS[m]+'" ondragover="mbSurvol(event,this)" ondragleave="this.classList.remove(\'survol\')" ondrop="mbDeposerMois(event,'+m+')">'+MB_MOIS[m]+'</div>';
+  }
+  // une colonne par saison
+  S.forEach(function(s, i){
+    var liste = MB.boards.filter(function(b){ return b.annee === MB.annee && b.mois >= s.debut && b.mois <= s.fin; })
+      .sort(function(a,b){ return (a.mois-b.mois) || ((a.ordre||0)-(b.ordre||0)); });
+    h += '<div class="mb-s" style="grid-column:'+(s.debut+1)+' / '+(s.fin+2)+';background:'+(s.teinte||'#fffdf8')+(s.debut===0?';border-left:none':'')+'">';
+    h += '<input class="mb-s-nom" value="'+mbEsc(s.nom)+'" oninput="mbSChamp('+i+',\'nom\',this.value)">';
+    h += '<div class="mb-bulles" ondragover="mbSurvol(event,this)" ondragleave="this.classList.remove(\'survol\')" ondrop="mbDeposerSaison(event,'+i+')">';
+    liste.forEach(function(b){
+      var u = mbCouvUrl(b), c = (b.couleurs && b.couleurs.length) ? b.couleurs : null;
+      var fond = u ? 'background-image:url(\''+u+'\')' : (c ? 'background:linear-gradient(135deg,'+c.join(',')+')' : '');
+      h += '<div class="mb-bulle st-'+(b.statut||'idee')+'" draggable="true" title="'+MB_STATUTS[b.statut||'idee']+(b.sortie?' · sortie '+mbEsc(b.sortie):'')+'" ondragstart="mbDebutGlisse(event,\''+b.id+'\')" ondragend="this.classList.remove(\'glisse\')" onclick="mbOuvrir(\''+b.id+'\')">';
+      h += '<span class="mb-rond" style="'+fond+'"></span><span><div class="mb-bulle-t">'+(mbEsc(b.titre)||'<i style="opacity:.5">sans nom</i>')+'</div><div class="mb-bulle-m">'+MB_MOIS[b.mois]+(b.sortie?' · '+mbEsc(b.sortie):'')+'</div></span></div>';
+    });
+    h += '<button class="mb-plus" onclick="mbNouveau('+s.debut+')">＋ moodboard</button></div>';
+    // à faire
+    h += '<div class="mb-bloc"><div class="mb-bloc-t">À faire</div>';
+    (s.taches||[]).forEach(function(t, k){
+      h += '<div class="mb-tache'+(t.fait?' fait':'')+'"><span class="fl">→</span><input type="checkbox"'+(t.fait?' checked':'')+' onchange="mbTache('+i+','+k+',\'fait\',this.checked)"><input type="text" value="'+mbEsc(t.t)+'" oninput="mbTache('+i+','+k+',\'t\',this.value)"><button class="x" title="Retirer" onclick="mbTacheRetirer('+i+','+k+')">✕</button></div>';
+    });
+    h += '<input class="mb-tache-ajout" placeholder="＋ ajouter… (Entrée)" onkeydown="if(event.key===\'Enter\'&&this.value.trim()){mbTacheAjout('+i+',this.value.trim());}"></div>';
+    // notes
+    h += '<div class="mb-bloc"><div class="mb-bloc-t">Notes</div><textarea class="mb-snotes" placeholder="idées, couleurs, pierres…" oninput="mbSChamp('+i+',\'notes\',this.value)">'+mbEsc(s.notes)+'</textarea></div>';
+    // thème
+    h += '<div class="mb-theme"><input value="'+mbEsc(s.theme)+'" placeholder="thème de la saison…" oninput="mbSChamp('+i+',\'theme\',this.value)"></div>';
+    h += '</div>';
+  });
+  document.getElementById('mb-grille').innerHTML = h;
+}
+
+/* saisons : thème, à faire, notes — enregistrés tout seuls */
+function mbSChamp(i, k, v){ mbSaisons()[i][k] = v; mbSPlusTard(); }
+function mbTache(i, k, champ, v){ var t = mbSaisons()[i].taches[k]; t[champ] = v; mbSPlusTard(); if (champ === 'fait') mbRendre(); }
+function mbTacheAjout(i, txt){ var s = mbSaisons()[i]; s.taches = s.taches || []; s.taches.push({ t: txt, fait: false }); mbSPlusTard(); mbRendre();
+  var champs = document.querySelectorAll('.mb-s')[i].querySelectorAll('.mb-tache-ajout'); if (champs[0]) champs[0].focus(); }
+function mbTacheRetirer(i, k){ mbSaisons()[i].taches.splice(k, 1); mbSPlusTard(); mbRendre(); }
+function mbSPlusTard(){ document.getElementById('mb-sync').textContent = '…'; var an = MB.annee; if (MB.minS) clearTimeout(MB.minS); MB.minS = setTimeout(function(){ MB.minS = null; mbEnvoyerSaisons(an); }, 800); }
+async function mbEnvoyerSaisons(an){
+  try {
+    var r = await fetch('/api/r-and-d/moodboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ annee: an, saisons: MB.saisons[String(an)] }) });
+    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    document.getElementById('mb-sync').textContent = 'Enregistré ✓';
+  } catch(e) { document.getElementById('mb-sync').textContent = '⚠️ Pas enregistré : ' + e.message; }
+}
+
+/* glisser une bulle vers une autre saison ou sur un mois précis */
+function mbDebutGlisse(e, id){ MB.glisse = id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', id); } catch(_){} e.currentTarget.classList.add('glisse'); }
+function mbSurvol(e, el){ if (!MB.glisse) return; e.preventDefault(); el.classList.add('survol'); }
+function mbPoser(e, mois){
+  e.preventDefault(); document.querySelectorAll('.survol').forEach(function(x){x.classList.remove('survol');});
+  var b = MB.boards.find(function(x){return x.id===MB.glisse;}); MB.glisse = null; if (!b) return;
+  var m = mois(b); if (b.mois === m && b.annee === MB.annee) return;
+  b.mois = m; b.annee = MB.annee; b.ordre = Date.now(); mbRendre(); mbEnvoyer(b);
+}
+function mbDeposerMois(e, m){ mbPoser(e, function(){ return m; }); }
+function mbDeposerSaison(e, i){ var s = mbSaisons()[i]; mbPoser(e, function(b){ return (b.annee === MB.annee && b.mois >= s.debut && b.mois <= s.fin) ? b.mois : s.debut; }); }
+
+/* éditeur */
+function mbNouveau(m){
+  var auj = new Date();
+  var b = { id: mbUid(), titre: '', annee: MB.annee, mois: (m === null ? (auj.getFullYear()===MB.annee ? auj.getMonth() : 0) : m), statut: 'idee', sortie: '', theme: '', couleurs: [], notes: '', images: [], ordre: Date.now() };
+  MB.boards.push(b); mbRendre(); mbOuvrir(b.id); mbEnvoyer(b);
+  setTimeout(function(){ document.getElementById('mb-titre').focus(); }, 50);
+}
+function mbOuvrir(id){
+  var b = MB.boards.find(function(x){return x.id===id;}); if (!b) return; MB.ouvert = b;
+  document.getElementById('mb-titre').value = b.titre || '';
+  document.getElementById('mb-mois').innerHTML = MB_MOIS.map(function(n,i){return '<option value="'+i+'"'+(i===b.mois?' selected':'')+'>'+n+'</option>';}).join('');
+  var ans = []; for (var a = new Date().getFullYear()-1; a <= new Date().getFullYear()+3; a++) ans.push(a);
+  if (ans.indexOf(b.annee) < 0) ans.push(b.annee);
+  document.getElementById('mb-an').innerHTML = ans.map(function(a){return '<option'+(a===b.annee?' selected':'')+'>'+a+'</option>';}).join('');
+  document.getElementById('mb-sortie').value = b.sortie || '';
+  document.getElementById('mb-theme').value = b.theme || '';
+  document.getElementById('mb-statut').value = b.statut || 'idee';
+  document.getElementById('mb-notes').value = b.notes || '';
+  document.getElementById('mb-etat').textContent = b._le ? 'Enregistré ✓' : '';
+  mbRendreCouleurs(); mbRendreImages();
+  document.getElementById('mb-voile').classList.add('ouvert'); document.body.style.overflow = 'hidden';
+}
+function mbFermer(){ if (MB.minuteur) { clearTimeout(MB.minuteur); MB.minuteur = null; if (MB.ouvert) mbEnvoyer(MB.ouvert); } MB.ouvert = null; document.getElementById('mb-voile').classList.remove('ouvert'); document.body.style.overflow = ''; mbRendre(); }
+function mbChamp(k, v){ if (!MB.ouvert) return; MB.ouvert[k] = v; mbPlusTard(); if (k==='mois'||k==='annee'||k==='statut') mbRendre(); }
+function mbPlusTard(){ document.getElementById('mb-etat').textContent = '…'; if (MB.minuteur) clearTimeout(MB.minuteur); var b = MB.ouvert; MB.minuteur = setTimeout(function(){ MB.minuteur = null; mbEnvoyer(b); }, 700); }
+async function mbEnvoyer(b){
+  try {
+    var copie = JSON.parse(JSON.stringify(b)); copie.images = (copie.images||[]).filter(function(x){return x.url;});
+    var r = await fetch('/api/r-and-d/moodboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: copie }) });
+    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    b._le = j._le; if (MB.ouvert === b) document.getElementById('mb-etat').textContent = 'Enregistré ✓';
+  } catch(e) { if (MB.ouvert === b) document.getElementById('mb-etat').textContent = '⚠️ Pas enregistré : ' + e.message; }
+}
+async function mbSupprimer(){
+  var b = MB.ouvert; if (!b) return;
+  if (!confirm('Supprimer le moodboard « ' + (b.titre || 'sans nom') + ' » ?')) return;
+  MB.boards = MB.boards.filter(function(x){return x!==b;}); MB.ouvert = null;
+  document.getElementById('mb-voile').classList.remove('ouvert'); document.body.style.overflow = ''; mbRendre();
+  try { await fetch('/api/r-and-d/moodboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ supprimer: b.id }) }); } catch(e) {}
+}
+
+/* couleurs */
+function mbRendreCouleurs(){
+  var b = MB.ouvert, h = '';
+  (b.couleurs||[]).forEach(function(c, i){
+    h += '<div class="mb-couleur" style="background:'+c+'" title="Clic = changer · clic droit = retirer" oncontextmenu="event.preventDefault();mbRetirerCouleur('+i+')"><input type="color" value="'+c+'" oninput="mbCouleur('+i+',this.value)"></div>';
+  });
+  if ((b.couleurs||[]).length < 8) h += '<button class="outline" style="border-radius:50%;width:34px;height:34px;padding:0;" title="Ajouter une couleur" onclick="mbAjouterCouleur()">＋</button>';
+  if ((b.couleurs||[]).length) h += '<span style="font-size:.68rem;color:var(--gris);">clic droit sur une pastille pour la retirer</span>';
+  document.getElementById('mb-couleurs').innerHTML = h;
+}
+function mbAjouterCouleur(){ var b = MB.ouvert; b.couleurs = b.couleurs || []; b.couleurs.push('#c9a96e'); mbRendreCouleurs(); mbPlusTard(); }
+function mbCouleur(i, v){ MB.ouvert.couleurs[i] = v; mbPlusTard(); }
+function mbRetirerCouleur(i){ MB.ouvert.couleurs.splice(i,1); mbRendreCouleurs(); mbPlusTard(); }
+
+/* images */
+function mbRendreImages(){
+  var b = MB.ouvert, h = '';
+  (b.images||[]).forEach(function(im, i){
+    if (!im.url) { h += '<div class="mb-img charge">⏳ envoi…</div>'; return; }
+    h += '<div class="mb-img"><img src="'+im.url+'" loading="lazy" onclick="mbLoupe(\''+im.url+'\')">';
+    if (i > 0) h += '<button class="mb-une" onclick="mbEnPremier('+i+')">★ en couverture</button>';
+    h += '<button class="mb-x" title="Retirer" onclick="mbRetirerImage('+i+')">✕</button></div>';
+  });
+  document.getElementById('mb-images').innerHTML = h;
+}
+function mbLoupe(u){ document.getElementById('mb-loupe-img').src = u; document.getElementById('mb-loupe').style.display = 'flex'; }
+function mbEnPremier(i){ var a = MB.ouvert.images; a.unshift(a.splice(i,1)[0]); mbRendreImages(); mbPlusTard(); }
+function mbRetirerImage(i){ MB.ouvert.images.splice(i,1); mbRendreImages(); mbPlusTard(); }
+function mbReduire(f){
+  // photo réduite à 1800 px avant envoi : rapide, et largement assez pour un moodboard
+  return new Promise(function(ok){
+    if (!/^image\/(jpeg|png|webp|heic|heif)/.test(f.type) || f.type === 'image/gif') return ok(f);
+    var u = URL.createObjectURL(f), img = new Image();
+    img.onload = function(){
+      var k = Math.min(1, 1800 / Math.max(img.width, img.height)); if (k === 1 && f.size < 1.5e6) { URL.revokeObjectURL(u); return ok(f); }
+      var c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(function(bl){ ok(bl ? new File([bl], (f.name||'image').replace(/\.\w+$/,'') + '.jpg', { type: 'image/jpeg' }) : f); }, 'image/jpeg', 0.88);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(u); ok(f); };
+    img.src = u;
+  });
+}
+async function mbAjouterFichiers(liste){
+  var b = MB.ouvert; if (!b || !liste || !liste.length) return;
+  b.images = b.images || [];
+  var fichiers = Array.prototype.filter.call(liste, function(f){ return f.type.indexOf('image/') === 0; });
+  var places = fichiers.map(function(){ var p = { url: '' }; b.images.push(p); return p; });
+  mbRendreImages();
+  for (var i = 0; i < fichiers.length; i++) {
+    try {
+      var fd = new FormData(); fd.append('file', await mbReduire(fichiers[i]));
+      var r = await fetch('/api/carnet/upload', { method: 'POST', body: fd }); var j = await r.json();
+      if (!r.ok || !j.url) throw new Error(j.error || 'envoi');
+      places[i].url = j.url;
+    } catch(e) { b.images.splice(b.images.indexOf(places[i]), 1); alert('Une image n\'a pas pu être envoyée (' + fichiers[i].name + ').'); }
+    if (MB.ouvert === b) mbRendreImages();
+    mbEnvoyer(b);
+  }
+  mbRendre();
+}
+/* glisser des fichiers sur l'éditeur + coller */
+(function(){
+  var ed = document.getElementById('mb-ed');
+  ed.addEventListener('dragover', function(e){ if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0) { e.preventDefault(); ed.classList.add('depot'); } });
+  ed.addEventListener('dragleave', function(e){ if (e.target === ed) ed.classList.remove('depot'); });
+  ed.addEventListener('drop', function(e){ ed.classList.remove('depot'); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); mbAjouterFichiers(e.dataTransfer.files); } });
+  document.addEventListener('paste', function(e){
+    if (!MB.ouvert || !e.clipboardData) return;
+    var f = Array.prototype.map.call(e.clipboardData.items, function(it){ return it.kind === 'file' ? it.getAsFile() : null; }).filter(Boolean);
+    if (f.length) { e.preventDefault(); mbAjouterFichiers(f); }
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { if (document.getElementById('mb-loupe').style.display === 'flex') document.getElementById('mb-loupe').style.display = 'none'; else if (MB.ouvert) mbFermer(); } });
+})();
+</script>
 
 <!-- Modal édition produit -->
 <div class="modal-overlay" id="modal">
@@ -3072,7 +3415,11 @@ function montrerVue(v){
   document.getElementById('vue-bp').style.display = v === 'bp' ? '' : 'none';
   document.getElementById('tab-planning').classList.toggle('actif', v === 'planning');
   document.getElementById('tab-bp').classList.toggle('actif', v === 'bp');
+  document.getElementById('vue-mb').style.display = v === 'mb' ? '' : 'none';
+  document.getElementById('tab-mb').classList.toggle('actif', v === 'mb');
   if (v === 'bp') { if (!bpDate) bpDate = bpToday(); bpRender(); }
+  if (v === 'mb') { if (!MB.charge) mbCharger(); else mbRendre(); }
+  try { history.replaceState(null, '', v === 'planning' ? location.pathname : '#' + v); } catch(e) {}
 }
 
 function bpShift(n){ var d = bpParse(bpDate); d.setDate(d.getDate()+n); bpDate = bpKeyOf(d); bpRender(); }
@@ -3138,6 +3485,7 @@ function bpRender(){
 }
 
 bpLoad();
+if (location.hash === '#mb' || location.hash === '#bp') montrerVue(location.hash.slice(1));
 </script>
 </body>
 </html>
