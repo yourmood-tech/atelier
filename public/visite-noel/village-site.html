@@ -150,10 +150,10 @@ for(var i=0;i<n;i++){var a0=(i*a-90-a/2)*Math.PI/180,a1=((i+1)*a-90-a/2)*Math.PI
  h+='<text transform="rotate('+(i*a)+') translate(0,-58) rotate(-90)" text-anchor="middle" dominant-baseline="middle" font-family="Playfair Display,Georgia,serif" font-style="italic" font-size="'+(LOTS[i]?20:14)+'" fill="'+TXT[i]+'">'+(LOTS[i]?LOTS[i]+'.–':'Demain')+'</text>';}
 h+='<circle r="14" fill="#fff" stroke="#9e2f2f" stroke-width="3"/>';S.innerHTML=h;
 var V=document.getElementById('roueV'),rot=0;
-function ouvre(){V.classList.add('on')}function ferme(){V.classList.remove('on')}
+function ouvre(){V.classList.add('on')}var SEUL=new URLSearchParams(location.search).get('roue')==='1';function ferme(){V.classList.remove('on');if(SEUL){if(history.length>1)history.back();else location.href='https://www.yourmood.net/'}}
 document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;document.getElementById('rCopie').onclick=function(){var c=document.getElementById('rCode').textContent;try{navigator.clipboard.writeText(c);this.textContent='Code copié'}catch(e){}};V.onclick=function(e){if(e.target===V)ferme()};
-document.querySelectorAll('.pc img').forEach(function(im){if(/traineau/.test(im.getAttribute('src'))){im.parentNode.classList.add('pere');im.parentNode.addEventListener('click',function(){if(window.parent!==window){window.parent.postMessage('roue-noel','*')}else{ouvre()}})}});
-var dj=null;try{dj=localStorage.getItem('roueNoel:'+new Date().toDateString())}catch(e){}
+document.querySelectorAll('.pc img').forEach(function(im){if(/traineau/.test(im.getAttribute('src'))){im.parentNode.classList.add('pere');im.parentNode.addEventListener('click',function(){if(window.parent===window||window.innerHeight>=640){ouvre()}else{(window.top||window).location.href=location.origin+location.pathname+'?roue=1'}})}});
+if(SEUL)setTimeout(ouvre,300);var dj=null;try{dj=localStorage.getItem('roueNoel:'+new Date().toDateString())}catch(e){}
 document.getElementById('roueF').onsubmit=function(e){e.preventDefault();
  var m=document.getElementById('rM').value.trim(),p=document.getElementById('rP').value.trim(),E=document.getElementById('roueE'),B=document.getElementById('rBtn');E.textContent='';B.disabled=true;
  fetch('/api/tirage-noel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mail:m,prenom:p})}).then(function(r){return r.json()}).then(function(d){
