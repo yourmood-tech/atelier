@@ -134,12 +134,12 @@ var v=document.getElementById("vil"),sc=document.getElementById("sc");v.addEvent
 .pc.pere{cursor:pointer}
 </style>
 <div id="roueV" role="dialog" aria-modal="true" aria-labelledby="roueT"><div id="roueB">
-<button id="roueX" aria-label="Fermer">×</button>
-<h3 id="roueT">La roue du Père Noël</h3>
-<p>Tourne la roue et gagne un bon cadeau mood. Une chance par jour, jusqu'à Noël.</p>
+<button id="roueX" aria-label="Schliessen">×</button>
+<h3 id="roueT">Das Glücksrad vom Samichlaus</h3>
+<p>Dreh am Rad und gewinne einen mood Geschenkgutschein. Eine Chance pro Tag, bis Weihnachten.</p>
 <div id="roueW"><div class="fl"></div><svg id="roueS" viewBox="-110 -110 220 220"></svg></div>
-<form id="roueF"><input id="rP" placeholder="Ton prénom" autocomplete="given-name"><input id="rM" type="email" placeholder="Ton e-mail" required autocomplete="email"><button id="rBtn" type="submit">Je tourne la roue</button><div id="roueE"></div></form>
-<div id="roueR"><p id="rTxt">Bravo, tu as gagné</p><div class="lot" id="rLot"></div><p id="rCodeT">Ton code à utiliser sur le site :</p><div id="rCode" style="font:500 22px/1 Poppins,sans-serif;letter-spacing:.14em;border:2px dashed #9e2f2f;border-radius:10px;padding:12px;margin:0 0 8px;color:#2b2d30"></div><button id="rCopie" type="button" style="border:0;background:none;color:#9e2f2f;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;margin-bottom:10px">Copier le code</button><p>Reviens demain pour retenter ta chance.</p><button id="roueOk" type="button">Merci</button></div>
+<form id="roueF"><input id="rP" placeholder="Dein Vorname" autocomplete="given-name"><input id="rM" type="email" placeholder="Deine E-Mail" required autocomplete="email"><button id="rBtn" type="submit">Rad drehen</button><div id="roueE"></div></form>
+<div id="roueR"><p id="rTxt">Bravo, du hast gewonnen</p><div class="lot" id="rLot"></div><p id="rCodeT">Dein Code für unseren Online-Shop:</p><div id="rCode" style="font:500 22px/1 Poppins,sans-serif;letter-spacing:.14em;border:2px dashed #9e2f2f;border-radius:10px;padding:12px;margin:0 0 8px;color:#2b2d30"></div><button id="rCopie" type="button" style="border:0;background:none;color:#9e2f2f;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;margin-bottom:10px">Code kopieren</button><p>Komm morgen wieder und versuch dein Glück erneut.</p><button id="roueOk" type="button">Danke</button></div>
 </div></div>
 <script>
 (function(){
@@ -147,23 +147,23 @@ var LOTS=[5,0,10,0,15,5,0,20,10,0],COUL=['#9e2f2f','#f4efe8','#2f6b4f','#f4efe8'
 var S=document.getElementById('roueS'),n=LOTS.length,a=360/n,h='';
 for(var i=0;i<n;i++){var a0=(i*a-90-a/2)*Math.PI/180,a1=((i+1)*a-90-a/2)*Math.PI/180;
  h+='<path d="M0 0L'+(100*Math.cos(a0)).toFixed(2)+' '+(100*Math.sin(a0)).toFixed(2)+'A100 100 0 0 1 '+(100*Math.cos(a1)).toFixed(2)+' '+(100*Math.sin(a1)).toFixed(2)+'Z" fill="'+COUL[i]+'" stroke="#fff" stroke-width="1.5"/>';
- h+='<text transform="rotate('+(i*a)+') translate(0,-58) rotate(-90)" text-anchor="middle" dominant-baseline="middle" font-family="Playfair Display,Georgia,serif" font-style="italic" font-size="'+(LOTS[i]?20:14)+'" fill="'+TXT[i]+'">'+(LOTS[i]?LOTS[i]+'.–':'Demain')+'</text>';}
+ h+='<text transform="rotate('+(i*a)+') translate(0,-58) rotate(-90)" text-anchor="middle" dominant-baseline="middle" font-family="Playfair Display,Georgia,serif" font-style="italic" font-size="'+(LOTS[i]?20:14)+'" fill="'+TXT[i]+'">'+(LOTS[i]?LOTS[i]+'.–':'Morgen')+'</text>';}
 h+='<circle r="14" fill="#fff" stroke="#9e2f2f" stroke-width="3"/>';S.innerHTML=h;
 var V=document.getElementById('roueV'),rot=0;
 function ouvre(){V.classList.add('on')}function ferme(){V.classList.remove('on')}
-document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;document.getElementById('rCopie').onclick=function(){var c=document.getElementById('rCode').textContent;try{navigator.clipboard.writeText(c);this.textContent='Code copié'}catch(e){}};V.onclick=function(e){if(e.target===V)ferme()};
+document.getElementById('roueX').onclick=ferme;document.getElementById('roueOk').onclick=ferme;document.getElementById('rCopie').onclick=function(){var c=document.getElementById('rCode').textContent;try{navigator.clipboard.writeText(c);this.textContent='Code kopiert'}catch(e){}};V.onclick=function(e){if(e.target===V)ferme()};
 document.querySelectorAll('.pc img').forEach(function(im){if(/traineau/.test(im.getAttribute('src'))){im.parentNode.classList.add('pere');im.parentNode.addEventListener('click',function(){if(window.parent!==window){window.parent.postMessage('roue-noel','*')}else{ouvre()}})}});
 var dj=null;try{dj=localStorage.getItem('roueNoel:'+new Date().toDateString())}catch(e){}
 document.getElementById('roueF').onsubmit=function(e){e.preventDefault();
  var m=document.getElementById('rM').value.trim(),p=document.getElementById('rP').value.trim(),E=document.getElementById('roueE'),B=document.getElementById('rBtn');E.textContent='';B.disabled=true;
  fetch('/api/tirage-noel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mail:m,prenom:p})}).then(function(r){return r.json()}).then(function(d){
-  if(!d.ok){E.textContent=d.error||'Réessaie dans un instant';B.disabled=false;return}
+  if(!d.ok){E.textContent='Versuch es gleich nochmal';B.disabled=false;return}
   var idx=[];LOTS.forEach(function(v,i){if(v===d.lot)idx.push(i)});var k=idx[Math.floor(Math.random()*idx.length)];
   rot+=360*6+(360-k*a)-(rot%360)+(Math.random()*a*.6-a*.3);S.style.transform='rotate('+rot+'deg)';
   setTimeout(function(){document.getElementById('roueF').style.display='none';document.getElementById('roueR').style.display='block';
-   var gagne=d.lot>0;['rCode','rCopie'].forEach(function(x){document.getElementById(x).style.display=gagne?'':'none'});document.getElementById('rCodeT').style.display=gagne?'':'none';document.getElementById('rTxt').textContent=gagne?(d.deja?'Tu as déjà joué aujourd\'hui, ton lot du jour :':'Bravo'+(p?' '+p:'')+', tu as gagné'):(d.deja?'Tu as déjà joué aujourd\'hui.':'Pas de chance aujourd\'hui'+(p?', '+p:'')+'…');document.getElementById('rLot').textContent=gagne?'un bon de '+d.lot+'.–':'Retente ta chance demain';document.getElementById('rCode').textContent=gagne?'ROUENOEL'+d.lot:'';
+   var gagne=d.lot>0;['rCode','rCopie'].forEach(function(x){document.getElementById(x).style.display=gagne?'':'none'});document.getElementById('rCodeT').style.display=gagne?'':'none';document.getElementById('rTxt').textContent=gagne?(d.deja?'Du hast heute schon gespielt, dein Gewinn von heute:':'Bravo'+(p?' '+p:'')+', du hast gewonnen'):(d.deja?'Du hast heute schon gespielt.':'Heute leider kein Glück'+(p?', '+p:'')+'…');document.getElementById('rLot').textContent=gagne?'ein Gutschein über CHF '+d.lot+'.–':'Versuch dein Glück morgen';document.getElementById('rCode').textContent=gagne?'ROUENOEL'+d.lot:'';
    try{localStorage.setItem('roueNoel:'+new Date().toDateString(),'1')}catch(e){}},d.deja?600:4400);
- }).catch(function(){E.textContent='Pas de connexion, réessaie';B.disabled=false});
+ }).catch(function(){E.textContent='Keine Verbindung, versuch es nochmal';B.disabled=false});
 };
 })();
 </script>
