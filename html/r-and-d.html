@@ -894,6 +894,17 @@
   .mb-img .mb-une{position:absolute;top:6px;left:6px;background:rgba(255,255,255,.85);border:none;border-radius:999px;font-size:.68rem;padding:2px 8px;cursor:pointer;opacity:0;transition:opacity .15s;}
   .mb-img:hover .mb-x,.mb-img:hover .mb-une{opacity:1;}
   .mb-img.charge{min-height:120px;display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--gris);}
+  .mb-ptitre{margin-top:16px;font-size:.75rem;color:var(--gris);display:flex;align-items:center;gap:10px;}
+  .mb-pieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;margin-top:8px;}
+  .mb-piece{display:flex;gap:10px;background:#fff;border:1px solid #eadfcd;border-radius:12px;padding:8px;position:relative;}
+  .mb-piece img{width:96px;height:96px;object-fit:cover;border-radius:8px;flex:none;cursor:zoom-in;background:#f3eee6;}
+  .mb-piece .ph{width:96px;height:96px;border-radius:8px;flex:none;background:#f3eee6;display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--gris);}
+  .mb-piece-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
+  .mb-piece-c input,.mb-piece-c select{border:none;border-bottom:1px dotted #d8c9ad;background:transparent;font-family:inherit;font-size:.86rem;padding:2px 0;outline:none;}
+  .mb-piece-c input.nom{font-weight:700;}
+  .mb-piece-c textarea{flex:1;min-height:42px;border:1px solid #efe6d6;border-radius:8px;padding:5px 7px;font-family:inherit;font-size:.8rem;resize:vertical;outline:none;}
+  .mb-piece .mb-x{position:absolute;top:4px;right:4px;background:none;border:none;color:#c7b89c;cursor:pointer;opacity:0;}
+  .mb-piece:hover .mb-x{opacity:1;}
   .mb-ajout{border:2px dashed #d8c9ad;border-radius:12px;padding:18px;text-align:center;color:#8a7552;cursor:pointer;margin-top:10px;font-size:.88rem;}
   .mb-notes{width:100%;min-height:90px;border:1px solid #e3d9c6;border-radius:10px;padding:10px;font-size:.9rem;font-family:inherit;margin-top:6px;}
   .mb-fermer{position:absolute;top:14px;right:16px;border:none;background:transparent;font-size:1.6rem;cursor:pointer;color:#8a7552;}
@@ -933,6 +944,9 @@
     <div class="mb-ajout" onclick="document.getElementById('mb-fichiers').click()">📷 Ajouter des images — clique, glisse-les ici, ou colle-les (⌘V)</div>
     <input type="file" id="mb-fichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterFichiers(this.files);this.value=''">
     <div class="mb-images" id="mb-images"></div>
+    <div class="mb-ptitre">💍 Pièces déjà faites <button class="mb-plus" onclick="document.getElementById('mb-pfichiers').click()">＋ ajouter une pièce (photo)</button></div>
+    <input type="file" id="mb-pfichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterPieces(this.files);this.value=''">
+    <div class="mb-pieces" id="mb-pieces"></div>
     <div style="margin-top:12px;font-size:.75rem;color:var(--gris);">Notes</div>
     <textarea class="mb-notes" id="mb-notes" placeholder="Inspirations, matières, idées de compos, textes…" oninput="mbChamp('notes',this.value)"></textarea>
     <div style="display:flex;justify-content:space-between;margin-top:14px;">
@@ -1021,7 +1035,7 @@ function mbRendre(){
       var u = mbCouvUrl(b), c = (b.couleurs && b.couleurs.length) ? b.couleurs : null;
       var fond = u ? 'background-image:url(\''+u+'\')' : (c ? 'background:linear-gradient(135deg,'+c.join(',')+')' : '');
       h += '<div class="mb-bulle st-'+(b.statut||'idee')+'" draggable="true" title="'+MB_STATUTS[b.statut||'idee']+(b.sortie?' · sortie '+mbEsc(b.sortie):'')+'" ondragstart="mbDebutGlisse(event,\''+b.id+'\')" ondragend="this.classList.remove(\'glisse\')" onclick="mbOuvrir(\''+b.id+'\')">';
-      h += '<span class="mb-rond" style="'+fond+'"></span><span><div class="mb-bulle-t">'+(mbEsc(b.titre)||'<i style="opacity:.5">sans nom</i>')+'</div><div class="mb-bulle-m">'+MB_MOIS[b.mois]+(b.sortie?' · '+mbEsc(b.sortie):'')+'</div></span></div>';
+      h += '<span class="mb-rond" style="'+fond+'"></span><span><div class="mb-bulle-t">'+(mbEsc(b.titre)||'<i style="opacity:.5">sans nom</i>')+'</div><div class="mb-bulle-m">'+MB_MOIS[b.mois]+(b.sortie?' · '+mbEsc(b.sortie):'')+((b.pieces&&b.pieces.length)?' · 💍 '+b.pieces.length:'')+'</div></span></div>';
     });
     h += '<button class="mb-plus" onclick="mbNouveau('+s.debut+')">＋ moodboard</button></div>';
     // à faire
@@ -1085,7 +1099,7 @@ function mbOuvrir(id){
   document.getElementById('mb-statut').value = b.statut || 'idee';
   document.getElementById('mb-notes').value = b.notes || '';
   document.getElementById('mb-etat').textContent = b._le ? 'Enregistré ✓' : '';
-  mbRendreCouleurs(); mbRendreImages();
+  mbRendreCouleurs(); mbRendreImages(); mbRendrePieces();
   document.getElementById('mb-voile').classList.add('ouvert'); document.body.style.overflow = 'hidden';
 }
 function mbFermer(){ if (MB.minuteur) { clearTimeout(MB.minuteur); MB.minuteur = null; if (MB.ouvert) mbEnvoyer(MB.ouvert); } MB.ouvert = null; document.getElementById('mb-voile').classList.remove('ouvert'); document.body.style.overflow = ''; mbRendre(); }
@@ -1093,7 +1107,7 @@ function mbChamp(k, v){ if (!MB.ouvert) return; MB.ouvert[k] = v; mbPlusTard(); 
 function mbPlusTard(){ document.getElementById('mb-etat').textContent = '…'; if (MB.minuteur) clearTimeout(MB.minuteur); var b = MB.ouvert; MB.minuteur = setTimeout(function(){ MB.minuteur = null; mbEnvoyer(b); }, 700); }
 async function mbEnvoyer(b){
   try {
-    var copie = JSON.parse(JSON.stringify(b)); copie.images = (copie.images||[]).filter(function(x){return x.url;});
+    var copie = JSON.parse(JSON.stringify(b)); copie.images = (copie.images||[]).filter(function(x){return x.url;}); copie.pieces = (copie.pieces||[]).filter(function(x){return x.url;});
     var r = await fetch('/api/r-and-d/moodboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: copie }) });
     var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
     b._le = j._le; if (MB.ouvert === b) document.getElementById('mb-etat').textContent = 'Enregistré ✓';
@@ -1120,6 +1134,40 @@ function mbRendreCouleurs(){
 function mbAjouterCouleur(){ var b = MB.ouvert; b.couleurs = b.couleurs || []; b.couleurs.push('#c9a96e'); mbRendreCouleurs(); mbPlusTard(); }
 function mbCouleur(i, v){ MB.ouvert.couleurs[i] = v; mbPlusTard(); }
 function mbRetirerCouleur(i){ MB.ouvert.couleurs.splice(i,1); mbRendreCouleurs(); mbPlusTard(); }
+
+/* pièces déjà faites : photo + nom + où elle en est + note */
+var MB_ETAPES = ['✏️ Dessin','🧪 Prototype','💎 Sertissage','📷 Photos','✅ Prête','🚀 En ligne'];
+function mbRendrePieces(){
+  var b = MB.ouvert, h = '';
+  (b.pieces||[]).forEach(function(p, i){
+    h += '<div class="mb-piece">' + (p.url ? '<img src="'+p.url+'" onclick="mbLoupe(\''+p.url+'\')">' : '<div class="ph">⏳ envoi…</div>');
+    h += '<div class="mb-piece-c"><input class="nom" placeholder="Nom de la pièce…" value="'+mbEsc(p.nom)+'" oninput="mbPiece('+i+',\'nom\',this.value)">';
+    h += '<select onchange="mbPiece('+i+',\'etape\',this.value)">' + MB_ETAPES.map(function(e){ return '<option'+(e===p.etape?' selected':'')+'>'+e+'</option>'; }).join('') + '</select>';
+    h += '<textarea placeholder="Où on en est… (ex. attente pierres, photo à refaire)" oninput="mbPiece('+i+',\'note\',this.value)">'+mbEsc(p.note)+'</textarea></div>';
+    h += '<button class="mb-x" title="Retirer" onclick="mbRetirerPiece('+i+')">✕</button></div>';
+  });
+  document.getElementById('mb-pieces').innerHTML = h;
+}
+function mbPiece(i, k, v){ MB.ouvert.pieces[i][k] = v; mbPlusTard(); }
+function mbRetirerPiece(i){ if (!confirm('Retirer cette pièce du moodboard ?')) return; MB.ouvert.pieces.splice(i,1); mbRendrePieces(); mbPlusTard(); mbRendre(); }
+async function mbAjouterPieces(liste){
+  var b = MB.ouvert; if (!b || !liste || !liste.length) return;
+  b.pieces = b.pieces || [];
+  var fichiers = Array.prototype.filter.call(liste, function(f){ return f.type.indexOf('image/') === 0; });
+  var places = fichiers.map(function(f){ var p = { url: '', nom: (f.name||'').replace(/\.\w+$/,'').replace(/[-_]+/g,' '), etape: MB_ETAPES[0], note: '' }; b.pieces.push(p); return p; });
+  mbRendrePieces();
+  for (var i = 0; i < fichiers.length; i++) {
+    try {
+      var fd = new FormData(); fd.append('file', await mbReduire(fichiers[i]));
+      var r = await fetch('/api/carnet/upload', { method: 'POST', body: fd }); var j = await r.json();
+      if (!r.ok || !j.url) throw new Error(j.error || 'envoi');
+      places[i].url = j.url;
+    } catch(e) { b.pieces.splice(b.pieces.indexOf(places[i]), 1); alert('Une photo n\'a pas pu être envoyée (' + fichiers[i].name + ').'); }
+    if (MB.ouvert === b) mbRendrePieces();
+    mbEnvoyer(b);
+  }
+  mbRendre();
+}
 
 /* images */
 function mbRendreImages(){
