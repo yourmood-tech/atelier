@@ -944,7 +944,7 @@
     <div class="mb-ajout" onclick="document.getElementById('mb-fichiers').click()">📷 Ajouter des images — clique, glisse-les ici, ou colle-les (⌘V)</div>
     <input type="file" id="mb-fichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterFichiers(this.files);this.value=''">
     <div class="mb-images" id="mb-images"></div>
-    <div class="mb-ptitre">💍 Pièces déjà faites <button class="mb-plus" onclick="document.getElementById('mb-pfichiers').click()">＋ ajouter une pièce (photo)</button></div>
+    <div class="mb-ptitre">💍 Pièces déjà faites <button class="mb-plus" onclick="document.getElementById('mb-pfichiers').click()">＋ ajouter une pièce (photo)</button><button class="mb-plus" onclick="pcNouvelle()">＋ pièce sans photo</button></div>
     <input type="file" id="mb-pfichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterPieces(this.files);this.value=''">
     <div class="mb-pieces" id="mb-pieces"></div>
     <div style="margin-top:12px;font-size:.75rem;color:var(--gris);">Notes</div>
@@ -1140,10 +1140,12 @@ var MB_ETAPES = ['✏️ Dessin','🧪 Prototype','💎 Sertissage','📷 Photos
 function mbRendrePieces(){
   var b = MB.ouvert, h = '';
   (b.pieces||[]).forEach(function(p, i){
-    h += '<div class="mb-piece">' + (p.url ? '<img src="'+p.url+'" onclick="mbLoupe(\''+p.url+'\')">' : '<div class="ph">⏳ envoi…</div>');
+    h += '<div class="mb-piece">' + (p.url ? '<img src="'+p.url+'" onclick="mbLoupe(\''+p.url+'\')">' : '<div class="ph" style="cursor:pointer" onclick="pcOuvrir('+i+')">'+(p.sansPhoto?'📷 pas de photo':'⏳ envoi…')+'</div>');
     h += '<div class="mb-piece-c"><input class="nom" placeholder="Nom de la pièce…" value="'+mbEsc(p.nom)+'" oninput="mbPiece('+i+',\'nom\',this.value)">';
     h += '<select onchange="mbPiece('+i+',\'etape\',this.value)">' + MB_ETAPES.map(function(e){ return '<option'+(e===p.etape?' selected':'')+'>'+e+'</option>'; }).join('') + '</select>';
-    h += '<textarea placeholder="Où on en est… (ex. attente pierres, photo à refaire)" oninput="mbPiece('+i+',\'note\',this.value)">'+mbEsc(p.note)+'</textarea></div>';
+    h += '<textarea placeholder="Où on en est… (ex. attente pierres, photo à refaire)" oninput="mbPiece('+i+',\'note\',this.value)">'+mbEsc(p.note)+'</textarea>';
+    var ok = typeof pcAuto === 'function' ? pcAuto(p) : {};
+    h += '<button class="mb-plus" style="align-self:flex-start;font-size:.76rem" onclick="pcOuvrir('+i+')">🔍 Tout voir — plan, fiche fournisseur'+(ok.plan?' · plan ✓':'')+(ok.fiche?' · fiche ✓':'')+'</button></div>';
     h += '<button class="mb-x" title="Retirer" onclick="mbRetirerPiece('+i+')">✕</button></div>';
   });
   document.getElementById('mb-pieces').innerHTML = h;
@@ -1229,6 +1231,301 @@ async function mbAjouterFichiers(liste){
   });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { if (document.getElementById('mb-loupe').style.display === 'flex') document.getElementById('mb-loupe').style.display = 'none'; else if (MB.ouvert) mbFermer(); } });
 })();
+</script>
+
+<style>
+  .mb-titre-sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.8px;color:#a08a64;margin:18px 0 4px;}
+  #pc-voile{position:fixed;inset:0;background:rgba(20,16,12,.6);z-index:1050;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:26px 12px;}
+  #pc-voile.ouvert{display:flex;}
+  .pc-ed{background:#fffdf9;border-radius:18px;width:min(1150px,100%);padding:22px;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.3);}
+  .pc-grille{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+  @media(max-width:800px){.pc-grille{grid-template-columns:1fr 1fr;}}
+  .pc-grille label,.pc-l{font-size:.72rem;color:var(--gris);display:flex;flex-direction:column;gap:3px;}
+  .pc-grille input,.pc-grille select,.pc-ed textarea,.pc-pierre input,.pc-pierre select{padding:7px 9px;border:1px solid #e3d9c6;border-radius:9px;font-size:.86rem;background:#fff;font-family:inherit;}
+  .pc-etapes{display:flex;flex-wrap:wrap;gap:6px;}
+  .pc-etape{border:1px solid #e0d3bb;border-radius:999px;padding:4px 11px;font-size:.76rem;cursor:pointer;background:#fff;user-select:none;}
+  .pc-etape.fait{background:#2a2a2a;color:#fff;border-color:#2a2a2a;}
+  .pc-etape.auto{cursor:default;}
+  .pc-pierre{display:flex;gap:6px;align-items:center;margin:4px 0;}
+  .pc-pierre input[type=number]{width:64px;}
+  .pc-zone{border:2px dashed #d8c9ad;border-radius:12px;padding:12px;text-align:center;color:#8a7552;cursor:pointer;font-size:.85rem;}
+  .pc-dessin img{max-width:100%;border-radius:8px;border:1px solid #eee;}
+  .pc-plan{background:#fff;border:1px solid #eadfcd;border-radius:12px;padding:10px;overflow-x:auto;}
+  .pc-plan svg{width:100%;height:auto;min-width:700px;touch-action:none;}
+  .pc-plan circle.pz{cursor:grab;}
+  .pc-leg{display:flex;flex-wrap:wrap;gap:12px;font-size:.78rem;margin-top:8px;}
+  .pc-leg span i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #555;vertical-align:-2px;margin-right:4px;}
+  .pc-fiche{background:#fff;border:1px solid #eadfcd;border-radius:12px;padding:14px;font-size:.86rem;}
+  .pc-fiche table{border-collapse:collapse;width:100%;margin:8px 0;}
+  .pc-fiche td{border-bottom:1px solid #f0e8da;padding:5px 6px;vertical-align:top;}
+  .pc-fiche td:first-child{color:var(--gris);width:38%;}
+  .pc-onglets button{margin-right:6px;}
+  .pc-attente{font-size:.82rem;color:#8a7552;margin-left:8px;}
+</style>
+
+<div id="pc-voile" onclick="if(event.target===this)pcFermer()">
+  <div class="pc-ed">
+    <button class="mb-fermer" onclick="pcFermer()" title="Fermer">×</button>
+    <input class="mb-ed-titre" id="pc-nom" placeholder="Nom de la pièce… (ex. Cœurs oxydés)" oninput="pcChamp('nom',this.value)">
+    <div class="mb-titre-sec">Avancée du projet</div>
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+      <div id="pc-photo"></div>
+      <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:8px">
+        <label class="pc-l">Où on en est<select id="pc-etape" onchange="pcChamp('etape',this.value)" style="padding:7px 9px;border:1px solid #e3d9c6;border-radius:9px;font-size:.86rem;background:#fff"></select></label>
+        <label class="pc-l">Note d'avancée<textarea id="pc-note" rows="2" placeholder="ex. attente pierres, photo à refaire" oninput="pcChamp('note',this.value)"></textarea></label>
+        <div class="pc-etapes" id="pc-etapes"></div>
+      </div>
+    </div>
+    <input type="file" id="pc-f-photo" accept="image/*" style="display:none" onchange="pcPhoto(this.files[0]);this.value=''">
+
+    <div class="mb-titre-sec">La pièce</div>
+    <div class="pc-grille">
+      <label>Format<select id="pc-format" onchange="pcChamp('format',this.value)"><option>addon</option><option>deux tiers</option><option>medium</option><option>mini</option><option>base</option><option>autre</option></select></label>
+      <label>Matière<input id="pc-matiere" list="pc-l-mat" placeholder="argent 925, aluminium…" oninput="pcChamp('matiere',this.value)"></label>
+      <label>Couleurs<input id="pc-couleurs" placeholder="ex. oxydé + neutre" oninput="pcChamp('couleurs',this.value)"></label>
+      <label>Finition<input id="pc-finition" placeholder="poli, froissé, cristal de givre…" oninput="pcChamp('finition',this.value)"></label>
+      <label>Taille de référence<input id="pc-taille" placeholder="58" oninput="pcChamp('taille',this.value)"></label>
+      <label>Quantité<input id="pc-quantite" placeholder="ex. 1 prototype" oninput="pcChamp('quantite',this.value)"></label>
+      <label>Délai souhaité<input id="pc-delai" placeholder="ex. 20 janvier" oninput="pcChamp('delai',this.value)"></label>
+      <label>Fournisseur<input id="pc-fournisseur" list="pc-l-four" placeholder="Icelea, gravure mood…" oninput="pcChamp('fournisseur',this.value)"></label>
+    </div>
+    <datalist id="pc-l-mat"><option>argent 925</option><option>aluminium</option><option>acier 316L</option><option>titane</option><option>or 9K</option><option>or 18K</option><option>céramique</option><option>tantale</option></datalist>
+    <datalist id="pc-l-four"><option>Icelea</option><option>mood gravure mécanique</option><option>mood gravure laser</option><option>bijouterie</option><option>sertisseuse</option></datalist>
+    <label class="pc-l" style="margin-top:10px">Gravure / décor<textarea id="pc-gravure" rows="2" placeholder="ex. cœurs d'un seul trait, tournés dans tous les sens, oxydés sur fond neutre" oninput="pcChamp('gravure',this.value)"></textarea></label>
+    <label class="pc-l" style="margin-top:8px">Notes (aussi lues par l'adjoint pour le plan et la fiche)<textarea id="pc-notes" rows="2" oninput="pcChamp('notes',this.value)"></textarea></label>
+
+    <div class="mb-titre-sec">Dessin à plat et fichiers</div>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px;">
+      <div class="pc-dessin" id="pc-dessin"></div>
+      <div>
+        <div class="pc-zone" onclick="document.getElementById('pc-f-ai').click()">📎 Ajouter un fichier (.ai, .pdf…)</div>
+        <input type="file" id="pc-f-ai" multiple style="display:none" onchange="pcFichiers(this.files);this.value=''">
+        <div id="pc-fichiers" style="font-size:.8rem;margin-top:8px;"></div>
+      </div>
+    </div>
+    <input type="file" id="pc-f-dessin" accept="image/*" style="display:none" onchange="pcDessin(this.files[0]);this.value=''">
+
+    <div class="mb-titre-sec">Pierres</div>
+    <div id="pc-pierres"></div>
+    <button class="outline" onclick="pcAjouterPierre()">＋ Ajouter des pierres</button>
+
+    <div class="mb-titre-sec">Plan de sertissage</div>
+    <div><button onclick="pcFairePlan()">✨ Faire le plan de sertissage</button><span class="pc-attente" id="pc-plan-attente"></span></div>
+    <div id="pc-plan" style="margin-top:10px"></div>
+
+    <div class="mb-titre-sec">Fiche fournisseur (français + anglais)</div>
+    <div><button onclick="pcFaireFiche()">📄 Préparer la fiche fournisseur</button><span class="pc-attente" id="pc-fiche-attente"></span></div>
+    <div id="pc-fiche" style="margin-top:10px"></div>
+
+    <div style="display:flex;justify-content:space-between;margin-top:18px;">
+      <button class="danger outline" onclick="pcSupprimer()">🗑️ Supprimer cette pièce</button>
+      <button onclick="pcFermer()">Terminé</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Pièces d'un moodboard : détail, avancée, plan de sertissage et fiche fournisseur préparés par l'adjoint */
+var PC = { i: -1, langue: 'fr' };
+var PC_AUTO = [['dessin','Dessin à plat'],['fichier','Fichier .ai'],['pierres','Pierres choisies'],['plan','Plan de sertissage'],['fiche','Fiche fournisseur']];
+var PC_TAILLES = ['0.8','0.9','1','1.3','1.6','1.9','2.1','2.5','3'];
+var PC_SORTES = ['diamant','diamant noir','diamant brun','saphir bleu','saphir bleu clair','saphir rose','saphir jaune','saphir orange','améthyste','rubis','tsavorite','topaze','zircon'];
+function pcEsc(s){ return mbEsc(s); }
+function pcPiece(){ return MB.ouvert && MB.ouvert.pieces ? MB.ouvert.pieces[PC.i] : null; }
+function pcHauteur(f){ f = String(f||'').toLowerCase(); return f.indexOf('deux')>=0 ? 4.85 : f.indexOf('medium')>=0 ? 2.45 : f.indexOf('mini')>=0 ? 1.2 : 7.1; }
+function pcAuto(p){ return { dessin: !!(p.dessin&&p.dessin.url), fichier: !!(p.fichiers&&p.fichiers.length), pierres: !!(p.pierres&&p.pierres.some(function(g){return +g.n>0;})), plan: !!(p.plan&&p.plan.positions&&p.plan.positions.length), fiche: !!(p.fiche&&p.fiche.fr) }; }
+
+/* une pièce sans photo (la photo peut venir plus tard) */
+function pcNouvelle(){ var b = MB.ouvert; b.pieces = b.pieces || []; b.pieces.push({ url: '', nom: '', etape: MB_ETAPES[0], note: '', format: 'addon', pierres: [], fichiers: [], sansPhoto: true }); mbPlusTard(); mbRendrePieces(); pcOuvrir(b.pieces.length-1); }
+function pcOuvrir(i){
+  PC.i = i; var p = pcPiece(); if (!p) return;
+  document.getElementById('pc-etape').innerHTML = MB_ETAPES.map(function(e){ return '<option'+(e===p.etape?' selected':'')+'>'+e+'</option>'; }).join('');
+  ['nom','matiere','couleurs','finition','taille','quantite','delai','fournisseur','gravure','notes','note'].forEach(function(k){ document.getElementById('pc-'+k).value = p[k] || ''; });
+  document.getElementById('pc-format').value = p.format || 'addon';
+  pcRendreTout(); document.getElementById('pc-voile').classList.add('ouvert');
+}
+function pcFermer(){ document.getElementById('pc-voile').classList.remove('ouvert'); PC.i = -1; mbRendrePieces(); mbRendre(); }
+function pcChamp(k, v){ var p = pcPiece(); if (!p) return; p[k] = v; mbPlusTard(); if (k === 'format') pcRendrePlan(); }
+function pcSupprimer(){ var p = pcPiece(); if (!p || !confirm('Supprimer la pièce « '+(p.nom||'sans nom')+' » ?')) return; MB.ouvert.pieces.splice(PC.i,1); mbPlusTard(); pcFermer(); }
+function pcRendreTout(){ pcRendrePhoto(); pcRendreEtapes(); pcRendreDessin(); pcRendreFichiers(); pcRendrePierres(); pcRendrePlan(); pcRendreFiche(); }
+function pcRendreEtapes(){
+  var p = pcPiece(), a = pcAuto(p);
+  document.getElementById('pc-etapes').innerHTML = PC_AUTO.map(function(s){ return '<span class="pc-etape auto'+(a[s[0]]?' fait':'')+'" title="se coche tout seul">'+(a[s[0]]?'✓ ':'○ ')+s[1]+'</span>'; }).join('');
+}
+function pcRendrePhoto(){
+  var p = pcPiece();
+  document.getElementById('pc-photo').innerHTML = p.url
+    ? '<img src="'+p.url+'" style="width:150px;height:150px;object-fit:cover;border-radius:10px;cursor:zoom-in" onclick="mbLoupe(\''+p.url+'\')"><div><button class="outline" style="margin-top:4px;font-size:.75rem" onclick="document.getElementById(\'pc-f-photo\').click()">Changer la photo</button></div>'
+    : '<div class="pc-zone" style="width:150px;height:150px;display:flex;align-items:center;justify-content:center" onclick="document.getElementById(\'pc-f-photo\').click()">📷 Photo de la pièce</div>';
+}
+async function pcPhoto(f){ var p = pcPiece(); if (!p || !f) return; try { p.url = await pcEnvoyer(await mbReduire(f)); delete p.sansPhoto; mbPlusTard(); } catch(e) { alert('La photo n\'a pas pu être envoyée.'); } pcRendrePhoto(); }
+
+/* dessin + fichiers */
+function pcRendreDessin(){
+  var p = pcPiece(), el = document.getElementById('pc-dessin');
+  el.innerHTML = (p.dessin && p.dessin.url)
+    ? '<img src="'+p.dessin.url+'"><div style="margin-top:6px"><button class="outline" onclick="document.getElementById(\'pc-f-dessin\').click()">Changer le dessin</button></div>'
+    : '<div class="pc-zone" onclick="document.getElementById(\'pc-f-dessin\').click()">🖼️ Ajouter le dessin à plat de l\'anneau (image PNG ou JPG, la hauteur de l\'image = la hauteur de l\'anneau)</div>';
+}
+async function pcEnvoyer(f){
+  var fd = new FormData(); fd.append('file', f);
+  var r = await fetch('/api/carnet/upload', { method: 'POST', body: fd }); var j = await r.json();
+  if (!r.ok || !j.url) throw new Error(j.error || 'envoi'); return j.url;
+}
+async function pcDessin(f){
+  var p = pcPiece(); if (!p || !f) return;
+  document.getElementById('pc-dessin').innerHTML = '⏳ envoi du dessin…';
+  try {
+    var dims = await new Promise(function(ok){ var u = URL.createObjectURL(f), im = new Image(); im.onload = function(){ ok({ w: im.naturalWidth, h: im.naturalHeight }); URL.revokeObjectURL(u); }; im.onerror = function(){ ok({}); }; im.src = u; });
+    var url = await pcEnvoyer(f);
+    p.dessin = { url: url, w: dims.w, h: dims.h }; if (p.plan) p.plan.url = '';
+    mbPlusTard();
+  } catch(e) { alert('Le dessin n\'a pas pu être envoyé.'); }
+  pcRendreTout();
+}
+async function pcFichiers(liste){
+  var p = pcPiece(); if (!p) return; p.fichiers = p.fichiers || [];
+  for (var i = 0; i < liste.length; i++) {
+    document.getElementById('pc-fichiers').innerHTML = '⏳ envoi de ' + pcEsc(liste[i].name) + '…';
+    try { p.fichiers.push({ url: await pcEnvoyer(liste[i]), name: liste[i].name }); mbPlusTard(); } catch(e) { alert('Pas pu envoyer ' + liste[i].name); }
+  }
+  pcRendreFichiers(); pcRendreEtapes();
+}
+function pcRendreFichiers(){
+  var p = pcPiece();
+  document.getElementById('pc-fichiers').innerHTML = (p.fichiers||[]).map(function(f, i){ return '<div>📄 <a href="'+f.url+'" target="_blank">'+pcEsc(f.name||'fichier')+'</a> <button class="outline" style="padding:0 6px" onclick="pcRetirerFichier('+i+')">✕</button></div>'; }).join('') || '<span style="color:var(--gris)">aucun fichier</span>';
+}
+function pcRetirerFichier(i){ pcPiece().fichiers.splice(i,1); mbPlusTard(); pcRendreFichiers(); pcRendreEtapes(); }
+
+/* pierres */
+function pcRendrePierres(){
+  var p = pcPiece(), h = '';
+  (p.pierres||[]).forEach(function(g, i){
+    h += '<div class="pc-pierre"><input type="number" min="0" value="'+(g.n||0)+'" oninput="pcPierre('+i+',\'n\',+this.value)"> ×'
+      + '<input list="pc-l-sortes" value="'+pcEsc(g.type||'diamant')+'" style="width:170px" oninput="pcPierre('+i+',\'type\',this.value)">'
+      + '<select onchange="pcPierre('+i+',\'taille\',this.value)">'+PC_TAILLES.map(function(t){ return '<option'+(String(g.taille)===t?' selected':'')+'>'+t+'</option>'; }).join('')+'</select> mm'
+      + '<button class="outline" style="padding:2px 8px" onclick="pcRetirerPierre('+i+')">✕</button></div>';
+  });
+  var tot = (p.pierres||[]).reduce(function(s,g){ return s + (+g.n||0); }, 0);
+  h += '<datalist id="pc-l-sortes">'+PC_SORTES.map(function(s){return '<option>'+s+'</option>';}).join('')+'</datalist>';
+  if (tot) h += '<div style="font-size:.78rem;color:var(--gris)">Total : '+tot+' pierre'+(tot>1?'s':'')+'</div>';
+  document.getElementById('pc-pierres').innerHTML = h;
+}
+function pcAjouterPierre(){ var p = pcPiece(); p.pierres = p.pierres || []; p.pierres.push({ n: 1, type: 'diamant', taille: '1' }); mbPlusTard(); pcRendrePierres(); pcRendreEtapes(); }
+function pcPierre(i, k, v){ pcPiece().pierres[i][k] = v; mbPlusTard(); if (k !== 'type') pcRendrePierres(); pcRendreEtapes(); }
+function pcRetirerPierre(i){ pcPiece().pierres.splice(i,1); mbPlusTard(); pcRendrePierres(); pcRendreEtapes(); }
+
+/* plan de sertissage */
+function pcCouleur(t){ t = String(t||'').toLowerCase();
+  if (t.indexOf('noir')>=0) return '#111'; if (t.indexOf('brun')>=0) return '#8a5a2b'; if (t.indexOf('améthyste')>=0||t.indexOf('amethyst')>=0||t.indexOf('mauve')>=0) return '#8e5bd6';
+  if (t.indexOf('rubis')>=0) return '#d0213f'; if (t.indexOf('rose')>=0) return '#f27fb0'; if (t.indexOf('clair')>=0||t.indexOf('topaze')>=0) return '#7cc7ef';
+  if (t.indexOf('bleu')>=0) return '#2f5fd0'; if (t.indexOf('jaune')>=0) return '#f2cc3a'; if (t.indexOf('orange')>=0) return '#f08a2b'; if (t.indexOf('tsavorite')>=0||t.indexOf('vert')>=0) return '#2fae5b';
+  return '#ffffff'; }
+async function pcFairePlan(){
+  var p = pcPiece(); var at = document.getElementById('pc-plan-attente');
+  if (!p.dessin || !p.dessin.url) { at.textContent = '⚠️ ajoute d\'abord le dessin à plat'; return; }
+  if (!(p.pierres||[]).some(function(g){return +g.n>0;})) { at.textContent = '⚠️ indique d\'abord les pierres'; return; }
+  at.textContent = '⏳ l\'adjoint regarde le dessin et place les pierres… (30 s à 1 min)';
+  try {
+    var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'plan', piece: p }) });
+    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    p.plan = { positions: j.positions, remarque: j.remarque, le: new Date().toISOString(), url: '' };
+    at.textContent = '✓ plan prêt — tu peux déplacer chaque pierre à la souris';
+    mbPlusTard(); pcRendrePlan(); pcRendreEtapes();
+  } catch(e) { at.textContent = '⚠️ ' + e.message; }
+}
+function pcPlanSvg(p, pourImage){
+  var d = p.dessin || {}, w = d.w || 2000, h = d.h || 200, H = pcHauteur(p.format), pos = (p.plan&&p.plan.positions)||[];
+  var s = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 '+w+' '+h+'" id="pc-svg">';
+  s += '<rect width="'+w+'" height="'+h+'" fill="#fff"/><image href="'+d.url+'" xlink:href="'+d.url+'" width="'+w+'" height="'+h+'" opacity="0.85"/>';
+  pos.forEach(function(q, k){
+    var r = Math.max(2, (parseFloat(q.taille)||1) / H * h / 2), c = pcCouleur(q.type);
+    s += '<g><circle class="pz" data-k="'+k+'" cx="'+(q.x*w).toFixed(1)+'" cy="'+(q.y*h).toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+c+'" stroke="#333" stroke-width="'+(r*0.12).toFixed(2)+'"/>'
+      + '<text x="'+(q.x*w).toFixed(1)+'" y="'+(q.y*h - r*1.35).toFixed(1)+'" font-size="'+(r*0.95).toFixed(1)+'" text-anchor="middle" font-family="Arial" fill="#c00" pointer-events="none">'+q.n+'</text></g>';
+  });
+  return s + '</svg>';
+}
+function pcRendrePlan(){
+  var p = pcPiece(), el = document.getElementById('pc-plan'); if (!p) return;
+  var pos = (p.plan&&p.plan.positions)||[];
+  if (!pos.length) { el.innerHTML = '<span style="font-size:.82rem;color:var(--gris)">Pas encore de plan. Ajoute le dessin et les pierres, puis clique sur « Faire le plan ».</span>'; return; }
+  var groupes = {}; pos.forEach(function(q){ var k = q.type+' '+q.taille+' mm'; groupes[k] = groupes[k] || { n: 0, c: pcCouleur(q.type) }; groupes[k].n++; });
+  el.innerHTML = '<div class="pc-plan">'+pcPlanSvg(p)+'</div>'
+    + '<div class="pc-leg">'+Object.keys(groupes).map(function(k){ return '<span><i style="background:'+groupes[k].c+'"></i>'+groupes[k].n+' × '+pcEsc(k)+'</span>'; }).join('')+'<span style="color:var(--gris)">· total '+pos.length+' pierres · anneau '+pcHauteur(p.format)+' mm de haut</span></div>'
+    + (p.plan.remarque ? '<div style="font-size:.78rem;color:#8a7552;margin-top:4px">💬 '+pcEsc(p.plan.remarque)+'</div>' : '')
+    + '<div style="margin-top:8px"><button class="outline" onclick="pcImagePlan(true)">⬇ Télécharger l\'image du plan</button> <button class="outline" onclick="pcImagePlan(false)">💾 Joindre l\'image du plan à la pièce</button>'
+    + (p.plan.url ? ' <a href="'+p.plan.url+'" target="_blank" style="font-size:.8rem">image enregistrée ↗</a>' : '') + '</div>';
+  // déplacer une pierre à la souris
+  var svg = document.getElementById('pc-svg'), prise = null;
+  svg.addEventListener('pointerdown', function(e){ if (e.target.classList && e.target.classList.contains('pz')) { prise = e.target; svg.setPointerCapture(e.pointerId); } });
+  svg.addEventListener('pointermove', function(e){ if (!prise) return; var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var l = pt.matrixTransform(svg.getScreenCTM().inverse());
+    prise.setAttribute('cx', l.x); prise.setAttribute('cy', l.y); var t = prise.nextSibling; t.setAttribute('x', l.x); t.setAttribute('y', l.y - prise.getAttribute('r')*1.35); });
+  svg.addEventListener('pointerup', function(){ if (!prise) return; var k = +prise.dataset.k, d = p.dessin; p.plan.positions[k].x = +prise.getAttribute('cx') / (d.w||2000); p.plan.positions[k].y = +prise.getAttribute('cy') / (d.h||200); p.plan.url = ''; prise = null; mbPlusTard(); });
+}
+async function pcImagePlan(telecharger){
+  var p = pcPiece(), d = p.dessin, W = Math.max(2400, d.w||2400), k = W / (d.w||2400), Hh = Math.round((d.h||200)*k), pos = p.plan.positions, H = pcHauteur(p.format);
+  var marge = 120, legende = 60 + 34 * 8;
+  var c = document.createElement('canvas'); c.width = W + marge*2; c.height = Hh + marge*2 + legende; var x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height);
+  try {
+    var im = await new Promise(function(ok, ko){ var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function(){ ok(i); }; i.onerror = ko; i.src = d.url + (d.url.indexOf('?')>=0?'&':'?') + 'cors=1'; });
+    x.globalAlpha = 0.85; x.drawImage(im, marge, marge, W, Hh); x.globalAlpha = 1;
+  } catch(e) { alert('Le dessin ne se laisse pas copier dans l\'image — le plan sera sans le dessin.'); }
+  x.strokeStyle = '#999'; x.strokeRect(marge, marge, W, Hh);
+  x.font = 'bold 40px Arial'; x.fillStyle = '#111'; x.fillText((p.nom||'Pièce') + ' — ' + (p.format||'') + ' · plan de sertissage', marge, 70);
+  pos.forEach(function(q){ var r = Math.max(3, (parseFloat(q.taille)||1)/H*Hh/2), cx = marge + q.x*W, cy = marge + q.y*Hh;
+    x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = pcCouleur(q.type); x.fill(); x.lineWidth = Math.max(1.5, r*0.12); x.strokeStyle = '#333'; x.stroke();
+    x.fillStyle = '#c00'; x.font = 'bold ' + Math.max(16, r*0.95) + 'px Arial'; x.textAlign = 'center'; x.fillText(q.n, cx, cy - r*1.35); x.textAlign = 'left'; });
+  var g = {}; pos.forEach(function(q){ var t = q.type+' '+q.taille+' mm'; g[t] = g[t] || { n: 0, c: pcCouleur(q.type) }; g[t].n++; });
+  var y = marge*2 + Hh; x.font = '30px Arial';
+  Object.keys(g).forEach(function(t){ x.beginPath(); x.arc(marge+14, y-10, 13, 0, 7); x.fillStyle = g[t].c; x.fill(); x.strokeStyle = '#333'; x.stroke(); x.fillStyle = '#111'; x.fillText(g[t].n + ' × ' + t, marge+40, y); y += 40; });
+  x.fillText('Total : ' + pos.length + ' pierres · hauteur ' + H + ' mm · taille ' + (p.taille||'58'), marge, y + 10);
+  c.toBlob(async function(bl){
+    var nom = 'plan de sertissage - ' + (p.nom||'piece') + ' ' + (p.format||'') + '.png';
+    if (telecharger) { var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nom; a.click(); return; }
+    try { p.plan.url = await pcEnvoyer(new File([bl], nom, { type: 'image/png' })); mbPlusTard(); pcRendrePlan(); } catch(e) { alert('Pas pu enregistrer l\'image du plan.'); }
+  }, 'image/png');
+}
+
+/* fiche fournisseur FR + EN */
+async function pcFaireFiche(){
+  var p = pcPiece(), at = document.getElementById('pc-fiche-attente');
+  at.textContent = '⏳ l\'adjoint rédige la fiche en français et en anglais… (20 à 40 s)';
+  try {
+    var b = MB.ouvert;
+    var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'fiche', piece: p, board: { titre: b.titre, theme: b.theme, sortie: b.sortie, annee: b.annee } }) });
+    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    p.fiche = j.fiche; p.fiche.le = new Date().toISOString(); at.textContent = '✓ fiche prête';
+    mbPlusTard(); pcRendreFiche(); pcRendreEtapes();
+  } catch(e) { at.textContent = '⚠️ ' + e.message; }
+}
+function pcFicheHtml(p, L){
+  var f = (p.fiche||{})[L]; if (!f) return '';
+  var pos = (p.plan&&p.plan.positions)||[], g = {}; pos.forEach(function(q){ var t = q.type+' '+q.taille+' mm'; g[t] = (g[t]||0)+1; });
+  var T = L === 'fr' ? { car:'Caractéristiques', pierres:'Pierres', plan:'Plan de sertissage', dessin:'Dessin à plat', instr:'Instructions de fabrication', ctrl:'Contrôle qualité', conf:'À confirmer', fich:'Fichiers' } : { car:'Specifications', pierres:'Stones', plan:'Stone setting plan', dessin:'Flat drawing', instr:'Manufacturing instructions', ctrl:'Quality control', conf:'To be confirmed', fich:'Files' };
+  var h = '<h2 style="margin:0 0 4px">'+pcEsc(f.titre||p.nom)+'</h2><p>'+pcEsc(f.resume||'')+'</p>';
+  h += '<h4>'+T.car+'</h4><table>'+(f.caracteristiques||[]).map(function(r){ return '<tr><td>'+pcEsc(r[0])+'</td><td>'+pcEsc(r[1])+'</td></tr>'; }).join('')+'</table>';
+  if (Object.keys(g).length) h += '<h4>'+T.pierres+'</h4><table>'+Object.keys(g).map(function(t){ return '<tr><td>'+g[t]+' ×</td><td>'+pcEsc(t)+'</td></tr>'; }).join('')+'</table>';
+  if (p.dessin && p.dessin.url) h += '<h4>'+(pos.length?T.plan:T.dessin)+'</h4>'+(pos.length ? '<div style="border:1px solid #ddd">'+pcPlanSvg(p).replace(' id="pc-svg"','')+'</div>' : '<img src="'+p.dessin.url+'" style="max-width:100%">');
+  if ((f.instructions||[]).length) h += '<h4>'+T.instr+'</h4><ol>'+f.instructions.map(function(x){return '<li>'+pcEsc(x)+'</li>';}).join('')+'</ol>';
+  if ((f.controle||[]).length) h += '<h4>'+T.ctrl+'</h4><ul>'+f.controle.map(function(x){return '<li>'+pcEsc(x)+'</li>';}).join('')+'</ul>';
+  if ((f.a_confirmer||[]).length) h += '<h4 style="color:#b25">'+T.conf+'</h4><ul>'+f.a_confirmer.map(function(x){return '<li>'+pcEsc(x)+'</li>';}).join('')+'</ul>';
+  if ((p.fichiers||[]).length) h += '<h4>'+T.fich+'</h4>'+p.fichiers.map(function(x){ return '<div>📄 <a href="'+x.url+'">'+pcEsc(x.name||'')+'</a></div>'; }).join('');
+  return h;
+}
+function pcRendreFiche(){
+  var p = pcPiece(), el = document.getElementById('pc-fiche');
+  if (!p.fiche || !p.fiche.fr) { el.innerHTML = '<span style="font-size:.82rem;color:var(--gris)">Pas encore de fiche. Elle reprend tout ce qui est rempli ici (et le plan s\'il existe).</span>'; return; }
+  el.innerHTML = '<div class="pc-onglets" style="margin-bottom:8px"><button class="'+(PC.langue==='fr'?'':'outline')+'" onclick="PC.langue=\'fr\';pcRendreFiche()">Français</button><button class="'+(PC.langue==='en'?'':'outline')+'" onclick="PC.langue=\'en\';pcRendreFiche()">English</button><button class="outline" onclick="pcImprimerFiche()">🖨️ Imprimer / PDF (FR + EN)</button></div><div class="pc-fiche">'+pcFicheHtml(p, PC.langue)+'</div>';
+}
+function pcImprimerFiche(){
+  var p = pcPiece(), w = window.open('', '_blank'); if (!w) { alert('Autorise l\'ouverture de fenêtre pour imprimer.'); return; }
+  var css = 'body{font-family:Poppins,Arial,sans-serif;font-size:12px;color:#222;margin:24px}h2{font-family:"Playfair Display",Georgia,serif}h4{margin:14px 0 4px;text-transform:uppercase;font-size:11px;letter-spacing:.8px;color:#8a7552}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top}td:first-child{color:#666;width:38%}.page{page-break-after:always}.tete{display:flex;justify-content:space-between;font-size:10px;color:#999;margin-bottom:10px}svg{width:100%;height:auto}';
+  var tete = function(L){ return '<div class="tete"><span>Mood Collection · Orbe, Suisse</span><span>'+(L==='fr'?'Fiche fournisseur':'Supplier sheet')+' · '+new Date().toLocaleDateString('fr-CH')+'</span></div>'; };
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+pcEsc(p.nom||'fiche')+'</title><style>'+css+'</style></head><body><div class="page">'+tete('fr')+pcFicheHtml(p,'fr')+'</div><div>'+tete('en')+pcFicheHtml(p,'en')+'</div><script>setTimeout(function(){print()},700)<\/script></body></html>');
+  w.document.close();
+}
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && PC.i >= 0) { e.stopImmediatePropagation(); pcFermer(); } }, true);
 </script>
 
 <!-- Modal édition produit -->
