@@ -6,7 +6,7 @@ import { auth } from "@/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const CLE = process.env.ANTHROPIC_API_KEY || "";
 const MODELES = ["claude-sonnet-5-5", "claude-sonnet-4-6"];
@@ -15,7 +15,7 @@ type Pierre = { n?: number; type?: string; taille?: string };
 type Piece = {
   nom?: string; format?: string; matiere?: string; couleurs?: string; finition?: string; gravure?: string;
   pierres?: Pierre[]; fournisseur?: string; quantite?: string; delai?: string; notes?: string; taille?: string;
-  dessin?: { url?: string; w?: number; h?: number }; fichiers?: { url: string; name?: string }[];
+  dessin?: { url?: string; w?: number; h?: number }; croquis?: string; fichiers?: { url: string; name?: string }[];
   plan?: { positions?: { n: number; type: string; taille: string; x: number; y: number }[]; url?: string };
 };
 
@@ -92,6 +92,34 @@ Réponds en JSON : {"pierres":[{"n":1,"x":0.123,"y":0.45}, ...], "remarque":"une
         return { ...s, x: Math.min(0.99, Math.max(0.01, Number(q.x))), y: Math.min(0.95, Math.max(0.05, Number(q.y))) };
       });
       return NextResponse.json({ ok: true, positions, remarque: r.remarque || "", hauteur: H });
+    }
+    if (body.action === "dessin") {
+      const H = hauteur(p.format);
+      const t58 = Number(String(p.taille || "58").replace(/[^0-9.]/g, "")) || 58;
+      // longueurs réelles des fichiers de gravure en taille 58 : addon 69,1 mm · deux tiers 67 mm
+      const L = Math.round(t58 * (H >= 7 ? 69.1 / 58 : 67 / 58) * 10) / 10;
+      if (!p.croquis && !p.gravure && !p.notes) return NextResponse.json({ error: "ajoute un croquis du motif ou décris la gravure" }, { status: 400 });
+      const contenu: unknown[] = [];
+      if (p.croquis) {
+        const img = await fetch(p.croquis);
+        if (img.ok) contenu.push({ type: "image", source: { type: "base64", media_type: (img.headers.get("content-type") || "image/jpeg").split(";")[0], data: Buffer.from(await img.arrayBuffer()).toString("base64") } });
+      }
+      contenu.push({ type: "text", text: `Tu es dessinateur de gravure chez Mood Collection (bagues suisses à clic). Dessine le DESSIN À PLAT (anneau déroulé) d'un ${p.format || "addon"} en ${p.matiere || "métal"} : un rectangle de ${L} mm de long sur ${H} mm de haut (taille ${t58}).
+${p.croquis ? "L'image jointe est le croquis / l'inspiration du motif : reprends fidèlement le style des motifs (même caractère du trait, mêmes formes)." : ""}
+Décor demandé : ${p.gravure || "-"}
+${p.notes ? "Indications : " + p.notes : ""}
+Règles :
+- SVG avec viewBox="0 0 ${L} ${H}" (unités = millimètres), width="${L}mm" height="${H}mm".
+- Uniquement des traits : <path> en courbes de Bézier (C, Q, S) lisses et continues, fill="none", stroke="#000", stroke-width="0.11", stroke-linecap="round", stroke-linejoin="round". Petits points décoratifs = <circle> pleins de rayon 0.12 à 0.18.
+- Belles courbes régulières, pas de zigzag ni de tremblement, traits d'un seul geste comme un dessin à la main maîtrisé.
+- Motifs répartis sur TOUTE la longueur, rythme régulier, tailles et angles variés si le croquis le suggère ; un motif peut sortir du bord haut/bas (coupé) ; les deux bouts du rectangle doivent se raccorder sans trou ni barre droite.
+- Garder 0,3 mm minimum entre deux traits parallèles (gravable).
+- Enveloppe tout dans <g clip-path="url(#bande)"> avec <clipPath id="bande"><rect width="${L}" height="${H}"/></clipPath>, et ajoute à la fin un contour <rect width="${L}" height="${H}" fill="none" stroke="#e00" stroke-width="0.05"/>.
+Réponds en JSON : {"svg":"<svg ...>...</svg>","remarque":"une phrase en français sur ton dessin"}` });
+      const t = await demander(contenu, 32000);
+      const r = lireJson<{ svg: string; remarque?: string }>(t);
+      if (!r.svg || !r.svg.includes("<svg")) throw new Error("dessin vide");
+      return NextResponse.json({ ok: true, svg: r.svg, remarque: r.remarque || "", longueur: L, hauteur: H });
     }
     if (body.action === "fiche") {
       const b = body.board || {};

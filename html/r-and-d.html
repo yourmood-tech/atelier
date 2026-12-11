@@ -1292,9 +1292,15 @@ async function mbAjouterFichiers(liste){
     <datalist id="pc-l-mat"><option>argent 925</option><option>aluminium</option><option>acier 316L</option><option>titane</option><option>or 9K</option><option>or 18K</option><option>céramique</option><option>tantale</option></datalist>
     <datalist id="pc-l-four"><option>Icelea</option><option>mood gravure mécanique</option><option>mood gravure laser</option><option>bijouterie</option><option>sertisseuse</option></datalist>
     <label class="pc-l" style="margin-top:10px">Gravure / décor<textarea id="pc-gravure" rows="2" placeholder="ex. cœurs d'un seul trait, tournés dans tous les sens, oxydés sur fond neutre" oninput="pcChamp('gravure',this.value)"></textarea></label>
-    <label class="pc-l" style="margin-top:8px">Notes (aussi lues par l'adjoint pour le plan et la fiche)<textarea id="pc-notes" rows="2" oninput="pcChamp('notes',this.value)"></textarea></label>
+    <label class="pc-l" style="margin-top:8px">Notes (je les lis aussi pour le dessin, le plan et la fiche)<textarea id="pc-notes" rows="2" oninput="pcChamp('notes',this.value)"></textarea></label>
 
     <div class="mb-titre-sec">Dessin à plat et fichiers</div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <div id="pc-croquis"></div>
+      <div><button onclick="pcFaireDessin()">✏️ Faire le dessin à plat</button><span class="pc-attente" id="pc-dessin-attente"></span>
+      <div style="font-size:.74rem;color:var(--gris);margin-top:4px">Je le dessine d'après le croquis du motif et la ligne « Gravure / décor », à la vraie taille de l'anneau (en mm). Il arrive aussi en fichier pour Illustrator.</div></div>
+    </div>
+    <input type="file" id="pc-f-croquis" accept="image/*" style="display:none" onchange="pcCroquis(this.files[0]);this.value=''">
     <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px;">
       <div class="pc-dessin" id="pc-dessin"></div>
       <div>
@@ -1347,7 +1353,7 @@ function pcOuvrir(i){
 function pcFermer(){ document.getElementById('pc-voile').classList.remove('ouvert'); PC.i = -1; mbRendrePieces(); mbRendre(); }
 function pcChamp(k, v){ var p = pcPiece(); if (!p) return; p[k] = v; mbPlusTard(); if (k === 'format') pcRendrePlan(); }
 function pcSupprimer(){ var p = pcPiece(); if (!p || !confirm('Supprimer la pièce « '+(p.nom||'sans nom')+' » ?')) return; MB.ouvert.pieces.splice(PC.i,1); mbPlusTard(); pcFermer(); }
-function pcRendreTout(){ pcRendrePhoto(); pcRendreEtapes(); pcRendreDessin(); pcRendreFichiers(); pcRendrePierres(); pcRendrePlan(); pcRendreFiche(); }
+function pcRendreTout(){ pcRendreCroquis(); pcRendrePhoto(); pcRendreEtapes(); pcRendreDessin(); pcRendreFichiers(); pcRendrePierres(); pcRendrePlan(); pcRendreFiche(); }
 function pcRendreEtapes(){
   var p = pcPiece(), a = pcAuto(p);
   document.getElementById('pc-etapes').innerHTML = PC_AUTO.map(function(s){ return '<span class="pc-etape auto'+(a[s[0]]?' fait':'')+'" title="se coche tout seul">'+(a[s[0]]?'✓ ':'○ ')+s[1]+'</span>'; }).join('');
@@ -1396,6 +1402,38 @@ function pcRendreFichiers(){
   document.getElementById('pc-fichiers').innerHTML = (p.fichiers||[]).map(function(f, i){ return '<div>📄 <a href="'+f.url+'" target="_blank">'+pcEsc(f.name||'fichier')+'</a> <button class="outline" style="padding:0 6px" onclick="pcRetirerFichier('+i+')">✕</button></div>'; }).join('') || '<span style="color:var(--gris)">aucun fichier</span>';
 }
 function pcRetirerFichier(i){ pcPiece().fichiers.splice(i,1); mbPlusTard(); pcRendreFichiers(); pcRendreEtapes(); }
+
+/* croquis du motif + dessin à plat fait par l'adjoint */
+function pcRendreCroquis(){
+  var p = pcPiece(), el = document.getElementById('pc-croquis');
+  el.innerHTML = p.croquis
+    ? '<img src="'+p.croquis+'" style="height:90px;border-radius:8px;border:1px solid #eee;cursor:zoom-in" onclick="mbLoupe(\''+p.croquis+'\')"><div><button class="outline" style="font-size:.72rem;margin-top:3px" onclick="document.getElementById(\'pc-f-croquis\').click()">Changer le croquis</button></div>'
+    : '<div class="pc-zone" style="width:170px" onclick="document.getElementById(\'pc-f-croquis\').click()">🖍️ Croquis / inspiration du motif</div>';
+}
+async function pcCroquis(f){ var p = pcPiece(); if (!p || !f) return; try { p.croquis = await pcEnvoyer(await mbReduire(f)); mbPlusTard(); } catch(e) { alert('Le croquis n\'a pas pu être envoyé.'); } pcRendreCroquis(); }
+async function pcFaireDessin(){
+  var p = pcPiece(), at = document.getElementById('pc-dessin-attente');
+  if (!p.croquis && !p.gravure && !p.notes) { at.textContent = ' ⚠️ ajoute un croquis du motif ou décris la gravure'; return; }
+  if (p.dessin && p.dessin.url && !confirm('Remplacer le dessin à plat actuel ?')) return;
+  at.textContent = ' ⏳ je dessine l\'anneau à plat… (1 à 3 min)';
+  try {
+    var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dessin', piece: p }) });
+    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    var nom = 'dessin a plat - ' + (p.nom || 'piece') + ' ' + (p.format || '') + ' T' + (p.taille || '58');
+    var svgBlob = new Blob([j.svg], { type: 'image/svg+xml' });
+    var pxmm = 40, W = Math.round(j.longueur * pxmm), Hh = Math.round(j.hauteur * pxmm);
+    var png = await new Promise(function(ok, ko){ var u = URL.createObjectURL(svgBlob), im = new Image();
+      im.onload = function(){ var c = document.createElement('canvas'); c.width = W; c.height = Hh; var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,W,Hh); x.drawImage(im, 0, 0, W, Hh); URL.revokeObjectURL(u); c.toBlob(ok, 'image/png'); };
+      im.onerror = function(){ ko(new Error('dessin illisible')); }; im.src = u; });
+    var urlPng = await pcEnvoyer(new File([png], nom + '.png', { type: 'image/png' }));
+    var urlSvg = await pcEnvoyer(new File([j.svg], nom + '.svg', { type: 'application/octet-stream' }));
+    p.dessin = { url: urlPng, w: W, h: Hh, svg: urlSvg, mm: [j.longueur, j.hauteur] };
+    p.fichiers = p.fichiers || []; p.fichiers.push({ url: urlSvg, name: nom + '.svg (pour Illustrator)' });
+    if (p.plan) p.plan = null;
+    mbPlusTard(); pcRendreTout();
+    document.getElementById('pc-dessin-attente').textContent = ' ✓ ' + j.longueur + ' × ' + j.hauteur + ' mm' + (j.remarque ? ' — ' + j.remarque : '');
+  } catch(e) { at.textContent = ' ⚠️ ' + e.message; }
+}
 
 /* pierres */
 function pcRendrePierres(){
