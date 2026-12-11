@@ -80,6 +80,13 @@ ${p.notes ? "Indications de la créatrice : " + p.notes + "\n" : ""}Règles de s
 Réponds en JSON : {"pierres":[{"n":1,"x":0.123,"y":0.45}, ...], "remarque":"une phrase en français sur ton placement"} — x et y = position du CENTRE de la pierre en fraction de la largeur et de la hauteur de l'image (0 à 1), une entrée par pierre n°1 à ${liste.length}.`;
       const t = await demander([{ type: "image", source: { type: "base64", media_type: mime, data: buf.toString("base64") } }, { type: "text", text: consigne }], 3000);
       const r = lireJson<{ pierres: { n: number; x: number; y: number }[]; remarque?: string }>(t);
+      // sécurité : si l'adjoint répond en millimètres (ou en %) au lieu de fractions, on remet à l'échelle
+      const xs = r.pierres.map((z) => Number(z.x)), ys = r.pierres.map((z) => Number(z.y));
+      if (Math.max(...xs) > 1.001 || Math.max(...ys) > 1.001) {
+        const pourcent = Math.max(...ys) > H + 1;
+        const L = pourcent ? 100 : (w && h ? (w * H) / h : Math.max(...xs) * 1.05);
+        r.pierres = r.pierres.map((z) => ({ ...z, x: Number(z.x) / L, y: Number(z.y) / (pourcent ? 100 : H) }));
+      }
       const positions = liste.map((s) => {
         const q = r.pierres.find((z) => Number(z.n) === s.n) || { x: s.n / (liste.length + 1), y: 0.5 };
         return { ...s, x: Math.min(0.99, Math.max(0.01, Number(q.x))), y: Math.min(0.95, Math.max(0.05, Number(q.y))) };
