@@ -110,6 +110,7 @@ Décor demandé : ${p.gravure || "-"}
 ${p.notes ? "Indications : " + p.notes : ""}
 Règles :
 - SVG avec viewBox="0 0 ${L} ${H}" (unités = millimètres), width="${L}mm" height="${H}mm".
+- Pas de <use>, pas de <symbol> : écris chaque motif en entier (tu peux utiliser <g transform="translate(...) rotate(...)">).
 - Uniquement des traits : <path> en courbes de Bézier (C, Q, S) lisses et continues, fill="none", stroke="#000", stroke-width="0.11", stroke-linecap="round", stroke-linejoin="round". Petits points décoratifs = <circle> pleins de rayon 0.12 à 0.18.
 - Belles courbes régulières, pas de zigzag ni de tremblement, traits d'un seul geste comme un dessin à la main maîtrisé.
 - Motifs répartis sur TOUTE la longueur, rythme régulier, tailles et angles variés si le croquis le suggère ; un motif peut sortir du bord haut/bas (coupé) ; les deux bouts du rectangle doivent se raccorder sans trou ni barre droite.
@@ -135,7 +136,7 @@ Données :
 - Fournisseur : ${p.fournisseur || "-"}
 - Fichiers joints : ${(p.fichiers || []).map((f) => f.name || "fichier").join(", ") || "aucun"}${p.dessin?.url ? ", dessin à plat" : ""}
 - Notes de la créatrice : ${p.notes || "-"}
-Réponds en JSON : {"fr":{"titre":"...","resume":"2-3 phrases claires","caracteristiques":[["Libellé","Valeur"],...],"instructions":["étape ou consigne de fabrication", ...],"controle":["point de contrôle qualité", ...],"a_confirmer":["..."]},"en":{ même structure en anglais }}`;
+Réponds en JSON : {"fr":{"titre":"NOM DE LA PIÈCE (court, ex. ZENA & LYRA)","court":"2 à 3 phrases très courtes et factuelles façon planche de présentation (ex. MINI AND MEDIUM IN POLISHED 3D SILVER. ONE RECTANGULAR MOTIF, AND ANOTHER ROUNDED ONE (LIKE A HALF TUBE).)","resume":"2-3 phrases claires","caracteristiques":[["Libellé","Valeur"],...],"instructions":["étape ou consigne de fabrication", ...],"controle":["point de contrôle qualité", ...],"a_confirmer":["..."]},"en":{ même structure en anglais }}`;
       const t = await demander([{ type: "text", text: consigne }], 4000);
       const fiche = lireJson<Record<string, unknown>>(t);
       return NextResponse.json({ ok: true, fiche });

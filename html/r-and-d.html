@@ -565,7 +565,7 @@
   .stage-legend-item { display: flex; align-items: center; gap: 0.3rem; }
 </style>
 
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600;700&family=Anton&family=Space+Mono&display=swap" rel="stylesheet">
 <style>
   /* ====== Habillage plus doux et plus lisible (nov. 2026) ====== */
   body{font-family:Poppins,-apple-system,sans-serif;background:#f6f2ec;color:#26221f;}
@@ -1321,6 +1321,7 @@ async function mbAjouterFichiers(liste){
 
     <div class="mb-titre-sec">Fiche fournisseur (français + anglais)</div>
     <div><button onclick="pcFaireFiche()">📄 Préparer la fiche fournisseur</button><span class="pc-attente" id="pc-fiche-attente"></span></div>
+    <div style="font-size:.74rem;color:var(--gris);margin-top:4px">Le dossier fournisseur rassemble tout : la fiche en PDF (planche + détails, français et anglais), le dessin à plat pour Illustrator, le plan de sertissage, la photo, le croquis et tes fichiers.</div>
     <div id="pc-fiche" style="margin-top:10px"></div>
 
     <div style="display:flex;justify-content:space-between;margin-top:18px;">
@@ -1403,6 +1404,27 @@ function pcRendreFichiers(){
 }
 function pcRetirerFichier(i){ pcPiece().fichiers.splice(i,1); mbPlusTard(); pcRendreFichiers(); pcRendreEtapes(); }
 
+// remplace les copies (<use>) par de vrais traits : Illustrator et le fichier vectoriel les lisent alors sans perte
+function pcAplatirSvg(txt){
+  var doc = new DOMParser().parseFromString(txt, 'image/svg+xml'), svg = doc.documentElement, NS = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
+  for (var tour = 0; tour < 5; tour++) {
+    var uses = svg.getElementsByTagName('use'); if (!uses.length) break;
+    Array.prototype.slice.call(uses).forEach(function(u){
+      var ref = (u.getAttribute('href') || u.getAttributeNS(XL, 'href') || '').replace('#', ''), cible = ref && doc.getElementById(ref);
+      var g = doc.createElementNS(NS, 'g'), tr = [];
+      var ux = +u.getAttribute('x') || 0, uy = +u.getAttribute('y') || 0;
+      if (u.getAttribute('transform')) tr.push(u.getAttribute('transform'));
+      if (ux || uy) tr.push('translate(' + ux + ',' + uy + ')');
+      if (tr.length) g.setAttribute('transform', tr.join(' '));
+      ['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','opacity'].forEach(function(a){ if (u.getAttribute(a)) g.setAttribute(a, u.getAttribute(a)); });
+      if (cible) { var c = cible.cloneNode(true); c.removeAttribute('id'); g.appendChild(c); }
+      u.parentNode.replaceChild(g, u);
+    });
+  }
+  Array.prototype.slice.call(svg.getElementsByTagName('defs')).forEach(function(d){ Array.prototype.slice.call(d.children).forEach(function(e){ if (e.tagName.toLowerCase() !== 'clippath') d.removeChild(e); }); });
+  if (!svg.getAttribute('xmlns:xlink')) svg.setAttribute('xmlns:xlink', XL);
+  return new XMLSerializer().serializeToString(svg);
+}
 /* croquis du motif + dessin à plat fait par l'adjoint */
 function pcRendreCroquis(){
   var p = pcPiece(), el = document.getElementById('pc-croquis');
@@ -1419,6 +1441,7 @@ async function pcFaireDessin(){
   try {
     var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dessin', piece: p }) });
     var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    j.svg = pcAplatirSvg(j.svg);
     var nom = 'dessin a plat - ' + (p.nom || 'piece') + ' ' + (p.format || '') + ' T' + (p.taille || '58');
     var svgBlob = new Blob([j.svg], { type: 'image/svg+xml' });
     var pxmm = 40, W = Math.round(j.longueur * pxmm), Hh = Math.round(j.hauteur * pxmm);
@@ -1501,14 +1524,20 @@ function pcRendrePlan(){
   svg.addEventListener('pointerup', function(){ if (!prise) return; var k = +prise.dataset.k, d = p.dessin; p.plan.positions[k].x = +prise.getAttribute('cx') / (d.w||2000); p.plan.positions[k].y = +prise.getAttribute('cy') / (d.h||200); p.plan.url = ''; prise = null; mbPlusTard(); });
 }
 async function pcImagePlan(telecharger){
-  var p = pcPiece(), d = p.dessin, W = Math.max(2400, d.w||2400), k = W / (d.w||2400), Hh = Math.round((d.h||200)*k), pos = p.plan.positions, H = pcHauteur(p.format);
+  var p = pcPiece(), bl = await pcPlanBlob(p, true);
+  var nom = 'plan de sertissage - ' + (p.nom||'piece') + ' ' + (p.format||'') + '.png';
+  if (telecharger) { var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nom; a.click(); return; }
+  try { p.plan.url = await pcEnvoyer(new File([bl], nom, { type: 'image/png' })); mbPlusTard(); pcRendrePlan(); } catch(e) { alert('Pas pu enregistrer l\'image du plan.'); }
+}
+async function pcPlanBlob(p, avertir){
+  var d = p.dessin, W = Math.max(2400, d.w||2400), k = W / (d.w||2400), Hh = Math.round((d.h||200)*k), pos = p.plan.positions, H = pcHauteur(p.format);
   var marge = 120, legende = 60 + 34 * 8;
   var c = document.createElement('canvas'); c.width = W + marge*2; c.height = Hh + marge*2 + legende; var x = c.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height);
   try {
     var im = await new Promise(function(ok, ko){ var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function(){ ok(i); }; i.onerror = ko; i.src = d.url + (d.url.indexOf('?')>=0?'&':'?') + 'cors=1'; });
     x.globalAlpha = 0.85; x.drawImage(im, marge, marge, W, Hh); x.globalAlpha = 1;
-  } catch(e) { alert('Le dessin ne se laisse pas copier dans l\'image — le plan sera sans le dessin.'); }
+  } catch(e) { if (avertir) alert('Le dessin ne se laisse pas copier dans l\'image — le plan sera sans le dessin.'); }
   x.strokeStyle = '#999'; x.strokeRect(marge, marge, W, Hh);
   x.font = 'bold 40px Arial'; x.fillStyle = '#111'; x.fillText((p.nom||'Pièce') + ' — ' + (p.format||'') + ' · plan de sertissage', marge, 70);
   pos.forEach(function(q){ var r = Math.max(3, (parseFloat(q.taille)||1)/H*Hh/2), cx = marge + q.x*W, cy = marge + q.y*Hh;
@@ -1518,11 +1547,7 @@ async function pcImagePlan(telecharger){
   var y = marge*2 + Hh; x.font = '30px Arial';
   Object.keys(g).forEach(function(t){ x.beginPath(); x.arc(marge+14, y-10, 13, 0, 7); x.fillStyle = g[t].c; x.fill(); x.strokeStyle = '#333'; x.stroke(); x.fillStyle = '#111'; x.fillText(g[t].n + ' × ' + t, marge+40, y); y += 40; });
   x.fillText('Total : ' + pos.length + ' pierres · hauteur ' + H + ' mm · taille ' + (p.taille||'58'), marge, y + 10);
-  c.toBlob(async function(bl){
-    var nom = 'plan de sertissage - ' + (p.nom||'piece') + ' ' + (p.format||'') + '.png';
-    if (telecharger) { var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nom; a.click(); return; }
-    try { p.plan.url = await pcEnvoyer(new File([bl], nom, { type: 'image/png' })); mbPlusTard(); pcRendrePlan(); } catch(e) { alert('Pas pu enregistrer l\'image du plan.'); }
-  }, 'image/png');
+  return await new Promise(function(ok){ c.toBlob(ok, 'image/png'); });
 }
 
 /* fiche fournisseur FR + EN */
@@ -1554,7 +1579,7 @@ function pcFicheHtml(p, L){
 function pcRendreFiche(){
   var p = pcPiece(), el = document.getElementById('pc-fiche');
   if (!p.fiche || !p.fiche.fr) { el.innerHTML = '<span style="font-size:.82rem;color:var(--gris)">Pas encore de fiche. Elle reprend tout ce qui est rempli ici (et le plan s\'il existe).</span>'; return; }
-  el.innerHTML = '<div class="pc-onglets" style="margin-bottom:8px"><button class="'+(PC.langue==='fr'?'':'outline')+'" onclick="PC.langue=\'fr\';pcRendreFiche()">Français</button><button class="'+(PC.langue==='en'?'':'outline')+'" onclick="PC.langue=\'en\';pcRendreFiche()">English</button><button class="outline" onclick="pcImprimerFiche()">🖨️ Imprimer / PDF (FR + EN)</button></div><div class="pc-fiche">'+pcFicheHtml(p, PC.langue)+'</div>';
+  el.innerHTML = '<div class="pc-onglets" style="margin-bottom:8px"><button class="'+(PC.langue==='fr'?'':'outline')+'" onclick="PC.langue=\'fr\';pcRendreFiche()">Français</button><button class="'+(PC.langue==='en'?'':'outline')+'" onclick="PC.langue=\'en\';pcRendreFiche()">English</button><button class="outline" onclick="pcPdfFiche()">⬇ Fiche en PDF (FR + EN)</button><button onclick="pcDossier()">📦 Dossier fournisseur complet</button></div><div class="pc-fiche">'+pcFicheHtml(p, PC.langue)+'</div>';
 }
 function pcImprimerFiche(){
   var p = pcPiece(), w = window.open('', '_blank'); if (!w) { alert('Autorise l\'ouverture de fenêtre pour imprimer.'); return; }
@@ -1563,6 +1588,132 @@ function pcImprimerFiche(){
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+pcEsc(p.nom||'fiche')+'</title><style>'+css+'</style></head><body><div class="page">'+tete('fr')+pcFicheHtml(p,'fr')+'</div><div>'+tete('en')+pcFicheHtml(p,'en')+'</div><script>setTimeout(function(){print()},700)<\/script></body></html>');
   w.document.close();
 }
+/* ===== Fiche fournisseur en planche (modèle « Zena & Lyra ») + dossier fournisseur complet ===== */
+var PC_LIBS = {};
+function pcLib(url){ if (!PC_LIBS[url]) PC_LIBS[url] = new Promise(function(ok, ko){ var sc = document.createElement('script'); sc.src = url; sc.onload = ok; sc.onerror = function(){ ko(new Error('outil non chargé')); }; document.head.appendChild(sc); }); return PC_LIBS[url]; }
+function pcImgCharge(url){ return new Promise(function(ok){ if (!url) return ok(null); var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function(){ ok(i); }; i.onerror = function(){ ok(null); }; i.src = url; }); }
+function pcCaser(x, im, X, Y, W, H, aligne){
+  var k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+  var dx = aligne === 'gauche' ? X : X + (W - w) / 2;
+  var dy = aligne === 'gauche' ? Y : Y + (H - h) / 2;
+  x.drawImage(im, dx, dy, w, h); return { x: dx, y: dy, w: w, h: h };
+}
+function pcLignes(x, texte, maxW){
+  var out = []; String(texte||'').split('\n').forEach(function(par){ var mots = par.split(/\s+/), l = '';
+    mots.forEach(function(m){ var t = l ? l + ' ' + m : m; if (x.measureText(t).width > maxW && l) { out.push(l); l = m; } else l = t; }); out.push(l); });
+  return out;
+}
+var PC_W = 2480, PC_H = 1754; // A4 en largeur, ~210 points par pouce
+async function pcPlanche(p, L){
+  try { await document.fonts.load('150px Anton'); await document.fonts.load('30px "Space Mono"'); } catch(e) {}
+  var f = (p.fiche||{})[L] || {}, c = document.createElement('canvas'); c.width = PC_W; c.height = PC_H; var x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, PC_W, PC_H); x.fillStyle = '#000';
+  var M = 110, gauche = PC_W * 0.50;
+  // titre
+  var titre = String(f.titre || p.nom || 'PIÈCE').toUpperCase(), taille = 190;
+  x.font = taille + 'px Anton, Impact, "Arial Narrow", sans-serif';
+  while (x.measureText(titre).width > PC_W - 2*M && taille > 70) { taille -= 6; x.font = taille + 'px Anton, Impact, "Arial Narrow", sans-serif'; }
+  x.textBaseline = 'alphabetic'; x.fillText(titre, M, M + taille * 0.95);
+  var y = M + taille * 0.95 + 90;
+  // texte court en majuscules
+  x.font = '30px "Space Mono", "Courier New", monospace';
+  var court = String(f.court || f.resume || '').toUpperCase();
+  pcLignes(x, court, p.url ? gauche - M - 40 : PC_W * 0.62).forEach(function(l){ x.fillText(l, M, y); y += 44; });
+  y += 50;
+  // colonne gauche : dessin à plat (ou plan) + croquis ; colonne droite : photo
+  var photo = await pcImgCharge(p.url), croquis = await pcImgCharge(p.croquis), dessin = null;
+  if (p.plan && p.plan.positions && p.plan.positions.length && p.dessin && p.dessin.url) { var bl = await pcPlanBlob(p, false); dessin = await pcImgCharge(URL.createObjectURL(bl)); }
+  else dessin = await pcImgCharge(p.dessin && p.dessin.url);
+  var bas = PC_H - M - 70, hautG = bas - y;
+  var colG = photo ? gauche - M - 40 : PC_W - 2*M;
+  if (dessin && croquis) { var hd = Math.min(hautG * 0.55, colG * dessin.naturalHeight / dessin.naturalWidth); pcCaser(x, dessin, M, y, colG, hd, 'gauche'); pcCaser(x, croquis, M, y + hd + 50, colG * 0.6, hautG - hd - 50, 'gauche'); }
+  else if (dessin) pcCaser(x, dessin, M, y, colG, hautG, 'gauche');
+  else if (croquis) pcCaser(x, croquis, M, y, colG, hautG, 'gauche');
+  if (photo) pcCaser(x, photo, gauche, M + taille + 60, PC_W - gauche - M, bas - (M + taille + 60));
+  // pied : l'essentiel technique
+  var pierres = (p.pierres||[]).filter(function(g){ return +g.n > 0; }).map(function(g){ return g.n + ' × ' + g.type + ' ' + g.taille + ' mm'; }).join(' + ');
+  var pied = [p.format, p.matiere, p.finition, (L === 'fr' ? 'taille ' : 'size ') + (p.taille || '58'), pierres].filter(Boolean).join('  ·  ').toUpperCase();
+  x.font = '22px "Space Mono", "Courier New", monospace'; x.fillStyle = '#777';
+  x.fillText(pied, M, PC_H - M + 10);
+  x.textAlign = 'right'; x.fillText('MOOD COLLECTION · ORBE, SWITZERLAND · ' + (L === 'fr' ? 'FICHE FOURNISSEUR' : 'SUPPLIER SHEET'), PC_W - M, PC_H - M + 10); x.textAlign = 'left';
+  return c;
+}
+async function pcPageDetails(p, L){
+  var f = (p.fiche||{})[L] || {}, c = document.createElement('canvas'); c.width = PC_W; c.height = PC_H; var x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, PC_W, PC_H);
+  var T = L === 'fr' ? { car:'CARACTÉRISTIQUES', instr:'INSTRUCTIONS DE FABRICATION', ctrl:'CONTRÔLE QUALITÉ', conf:'À CONFIRMER', fich:'FICHIERS JOINTS' } : { car:'SPECIFICATIONS', instr:'MANUFACTURING INSTRUCTIONS', ctrl:'QUALITY CONTROL', conf:'TO BE CONFIRMED', fich:'ATTACHED FILES' };
+  var M = 110, col = (PC_W - 2*M - 80) / 2, X = M, y = M;
+  x.fillStyle = '#000'; x.font = '90px Anton, Impact, sans-serif'; x.fillText(String(f.titre || p.nom || '').toUpperCase(), M, y + 80); y += 160;
+  var y0 = y;
+  function titreSec(t){ if (y > PC_H - M - 150 && X === M) { X = M + col + 80; y = y0; } x.font = '26px "Space Mono", monospace'; x.fillStyle = '#9a8460'; x.fillText(t, X, y); y += 46; }
+  function ligne(t, puce){ x.font = '25px Poppins, Arial, sans-serif'; x.fillStyle = '#222';
+    pcLignes(x, (puce||'') + t, col).forEach(function(l){ if (y > PC_H - M) { X = M + col + 80; y = y0; } x.fillText(l, X, y); y += 36; }); y += 6; }
+  titreSec(T.car); (f.caracteristiques||[]).forEach(function(r){ ligne(r[0] + ' : ' + r[1]); }); y += 24;
+  if ((f.instructions||[]).length) { titreSec(T.instr); f.instructions.forEach(function(t, i){ ligne(t, (i+1) + '. '); }); y += 24; }
+  if ((f.controle||[]).length) { titreSec(T.ctrl); f.controle.forEach(function(t){ ligne(t, '• '); }); y += 24; }
+  if ((f.a_confirmer||[]).length) { titreSec(T.conf); f.a_confirmer.forEach(function(t){ ligne(t, '• '); }); y += 24; }
+  var noms = pcContenuDossier(p).map(function(e){ return e.nom; });
+  if (noms.length) { titreSec(T.fich); noms.forEach(function(t){ ligne(t, '• '); }); }
+  return c;
+}
+function pcNomFichier(s){ return String(s||'').replace(/[\\/:*?"<>|]+/g, '-').trim(); }
+function pcContenuDossier(p){
+  var n = pcNomFichier(p.nom || 'piece'), out = [];
+  if (p.dessin && p.dessin.svg) { out.push({ nom: 'dessin a plat - ' + n + '.ai', vecto: 'pdf' }); out.push({ nom: 'dessin a plat - ' + n + '.svg', url: p.dessin.svg }); }
+  if (p.dessin && p.dessin.url) out.push({ nom: 'dessin a plat - ' + n + '.png', url: p.dessin.url });
+  if (p.plan && p.plan.positions && p.plan.positions.length) out.push({ nom: 'plan de sertissage - ' + n + '.png', plan: true });
+  if (p.url) out.push({ nom: 'photo - ' + n + '.jpg', url: p.url });
+  if (p.croquis) out.push({ nom: 'croquis - ' + n + '.jpg', url: p.croquis });
+  (p.fichiers||[]).forEach(function(f){ if (p.dessin && f.url === p.dessin.svg) return; out.push({ nom: pcNomFichier(String(f.name||'fichier').replace(/ \(pour Illustrator\)$/, '')), url: f.url }); });
+  return out;
+}
+async function pcFichePdf(p){
+  await pcLib('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
+  var doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  var pages = [await pcPlanche(p, 'fr'), await pcPlanche(p, 'en'), await pcPageDetails(p, 'fr'), await pcPageDetails(p, 'en')];
+  pages.forEach(function(c, i){ if (i) doc.addPage('a4', 'landscape'); doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210); });
+  return doc.output('blob');
+}
+// le dessin à plat en fichier vectoriel que Illustrator ouvre (format PDF, extension .ai), à la vraie taille en mm
+async function pcDessinVecto(p){
+  await pcLib('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
+  await pcLib('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js');
+  var txt = pcAplatirSvg(await (await fetch(p.dessin.svg)).text());
+  var svg = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement;
+  var vb = (svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number), W = vb[2] || (p.dessin.mm||[])[0] || 69.1, H = vb[3] || (p.dessin.mm||[])[1] || 7.1;
+  var doc = new window.jspdf.jsPDF({ orientation: W > H ? 'landscape' : 'portrait', unit: 'mm', format: [W, H] });
+  var hote = document.createElement('div'); hote.style.cssText = 'position:fixed;left:-9999px;top:0'; hote.appendChild(svg); document.body.appendChild(hote);
+  try { await doc.svg(svg, { x: 0, y: 0, width: W, height: H }); } finally { hote.remove(); }
+  return doc.output('blob');
+}
+function pcTelecharger(bl, nom){ var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); }
+async function pcPdfFiche(){
+  var p = pcPiece(), at = document.getElementById('pc-fiche-attente'); at.textContent = ' ⏳ je prépare le PDF…';
+  try { pcTelecharger(await pcFichePdf(p), 'fiche fournisseur - ' + pcNomFichier(p.nom || 'piece') + ' (FR-EN).pdf'); at.textContent = ' ✓ PDF téléchargé'; }
+  catch(e) { at.textContent = ' ⚠️ ' + e.message; }
+}
+async function pcDossier(){
+  var p = pcPiece(), at = document.getElementById('pc-fiche-attente');
+  if (!p.fiche || !p.fiche.fr) { at.textContent = ' ⚠️ prépare d\'abord la fiche fournisseur'; return; }
+  at.textContent = ' ⏳ je rassemble le dossier…';
+  try {
+    await pcLib('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+    var n = pcNomFichier(p.nom || 'piece'), zip = new window.JSZip(), dos = zip.folder('dossier fournisseur - ' + n), manque = [];
+    dos.file('fiche fournisseur - ' + n + ' (FR-EN).pdf', await pcFichePdf(p));
+    var liste = pcContenuDossier(p);
+    for (var i = 0; i < liste.length; i++) {
+      var e = liste[i]; at.textContent = ' ⏳ ' + e.nom + '…';
+      try {
+        if (e.vecto) dos.file(e.nom, await pcDessinVecto(p));
+        else if (e.plan) dos.file(e.nom, await pcPlanBlob(p, false));
+        else { var r = await fetch(e.url); if (!r.ok) throw 0; dos.file(e.nom, await r.blob()); }
+      } catch(err) { manque.push(e.nom); }
+    }
+    pcTelecharger(await zip.generateAsync({ type: 'blob' }), 'dossier fournisseur - ' + n + '.zip');
+    at.textContent = ' ✓ dossier téléchargé (' + (liste.length + 1 - manque.length) + ' fichiers)' + (manque.length ? ' — pas pu ajouter : ' + manque.join(', ') : '');
+  } catch(e) { at.textContent = ' ⚠️ ' + e.message; }
+}
+
 document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && PC.i >= 0) { e.stopImmediatePropagation(); pcFermer(); } }, true);
 </script>
 
