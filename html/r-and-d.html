@@ -1136,13 +1136,16 @@ function mbCouleur(i, v){ MB.ouvert.couleurs[i] = v; mbPlusTard(); }
 function mbRetirerCouleur(i){ MB.ouvert.couleurs.splice(i,1); mbRendreCouleurs(); mbPlusTard(); }
 
 /* pièces déjà faites : photo + nom + où elle en est + note */
-var MB_ETAPES = ['✏️ Dessin','🧪 Prototype','💎 Sertissage','📷 Photos','✅ Prête','🚀 En ligne'];
+var MB_ETAPES = ['🖍️ Croquis','✏️ Dessin','📐 Dessin .ai','📦 Commande ok','🤝 Kusuma ok','📬 Prototype reçu','🔍 Validation proto','✅ OK','🚀 Sorti'];
+// anciennes étapes → nouvelles (pièces déjà enregistrées)
+var MB_ETAPES_ANC = { '✏️ Dessin':'✏️ Dessin', '🧪 Prototype':'📬 Prototype reçu', '💎 Sertissage':'📬 Prototype reçu', '📷 Photos':'✅ OK', '✅ Prête':'✅ OK', '🚀 En ligne':'🚀 Sorti' };
+function mbEtapeDe(p){ var e = p.etape; if (MB_ETAPES.indexOf(e) < 0) e = MB_ETAPES_ANC[e] || MB_ETAPES[0]; return e; }
 function mbRendrePieces(){
   var b = MB.ouvert, h = '';
   (b.pieces||[]).forEach(function(p, i){
     h += '<div class="mb-piece">' + (p.url ? '<img src="'+p.url+'" onclick="mbLoupe(\''+p.url+'\')">' : '<div class="ph" style="cursor:pointer" onclick="pcOuvrir('+i+')">'+(p.sansPhoto?'📷 pas de photo':'⏳ envoi…')+'</div>');
     h += '<div class="mb-piece-c"><input class="nom" placeholder="Nom de la pièce…" value="'+mbEsc(p.nom)+'" oninput="mbPiece('+i+',\'nom\',this.value)">';
-    h += '<select onchange="mbPiece('+i+',\'etape\',this.value)">' + MB_ETAPES.map(function(e){ return '<option'+(e===p.etape?' selected':'')+'>'+e+'</option>'; }).join('') + '</select>';
+    h += '<select onchange="mbPiece('+i+',\'etape\',this.value)">' + MB_ETAPES.map(function(e){ return '<option'+(e===mbEtapeDe(p)?' selected':'')+'>'+e+'</option>'; }).join('') + '</select>';
     h += '<textarea placeholder="Où on en est… (ex. attente pierres, photo à refaire)" oninput="mbPiece('+i+',\'note\',this.value)">'+mbEsc(p.note)+'</textarea>';
     var ok = typeof pcAuto === 'function' ? pcAuto(p) : {};
     h += '<button class="mb-plus" style="align-self:flex-start;font-size:.76rem" onclick="pcOuvrir('+i+')">🔍 Tout voir — plan, fiche fournisseur'+(ok.plan?' · plan ✓':'')+(ok.fiche?' · fiche ✓':'')+'</button></div>';
@@ -1234,6 +1237,11 @@ async function mbAjouterFichiers(liste){
 </script>
 
 <style>
+  .pc-frise{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;}
+  .pc-fr{border:1px solid #e0d3bb;border-radius:999px;padding:5px 10px;font-size:.78rem;cursor:pointer;background:#fff;color:#7a6a50;user-select:none;}
+  .pc-fr.passe{background:#efe4cf;border-color:#efe4cf;color:#5a4a30;}
+  .pc-fr.ici{background:#2a2a2a;border-color:#2a2a2a;color:#fff;font-weight:600;}
+  .pc-fl{font-style:normal;color:#c9b89a;}
   .mb-titre-sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.8px;color:#a08a64;margin:18px 0 4px;}
   #pc-voile{position:fixed;inset:0;background:rgba(20,16,12,.6);z-index:1050;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:26px 12px;}
   #pc-voile.ouvert{display:flex;}
@@ -1243,9 +1251,8 @@ async function mbAjouterFichiers(liste){
   .pc-grille label,.pc-l{font-size:.72rem;color:var(--gris);display:flex;flex-direction:column;gap:3px;}
   .pc-grille input,.pc-grille select,.pc-ed textarea,.pc-pierre input,.pc-pierre select{padding:7px 9px;border:1px solid #e3d9c6;border-radius:9px;font-size:.86rem;background:#fff;font-family:inherit;}
   .pc-etapes{display:flex;flex-wrap:wrap;gap:6px;}
-  .pc-etape{border:1px solid #e0d3bb;border-radius:999px;padding:4px 11px;font-size:.76rem;cursor:pointer;background:#fff;user-select:none;}
-  .pc-etape.fait{background:#2a2a2a;color:#fff;border-color:#2a2a2a;}
-  .pc-etape.auto{cursor:default;}
+  .pc-auto{border:1px solid #e0d3bb;border-radius:999px;padding:4px 11px;font-size:.76rem;background:#fff;user-select:none;cursor:default;}
+  .pc-auto.fait{background:#2a2a2a;color:#fff;border-color:#2a2a2a;}
   .pc-pierre{display:flex;gap:6px;align-items:center;margin:4px 0;}
   .pc-pierre input[type=number]{width:64px;}
   .pc-zone{border:2px dashed #d8c9ad;border-radius:12px;padding:12px;text-align:center;color:#8a7552;cursor:pointer;font-size:.85rem;}
@@ -1271,7 +1278,7 @@ async function mbAjouterFichiers(liste){
     <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
       <div id="pc-photo"></div>
       <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:8px">
-        <label class="pc-l">Où on en est<select id="pc-etape" onchange="pcChamp('etape',this.value)" style="padding:7px 9px;border:1px solid #e3d9c6;border-radius:9px;font-size:.86rem;background:#fff"></select></label>
+        <div class="pc-l">Où on en est (clique l'étape atteinte)<div class="pc-frise" id="pc-frise"></div></div>
         <label class="pc-l">Note d'avancée<textarea id="pc-note" rows="2" placeholder="ex. attente pierres, photo à refaire" oninput="pcChamp('note',this.value)"></textarea></label>
         <div class="pc-etapes" id="pc-etapes"></div>
       </div>
@@ -1346,7 +1353,7 @@ function pcAuto(p){ return { dessin: !!(p.dessin&&p.dessin.url), fichier: !!(p.f
 function pcNouvelle(){ var b = MB.ouvert; b.pieces = b.pieces || []; b.pieces.push({ url: '', nom: '', etape: MB_ETAPES[0], note: '', format: 'addon', pierres: [], fichiers: [], sansPhoto: true }); mbPlusTard(); mbRendrePieces(); pcOuvrir(b.pieces.length-1); }
 function pcOuvrir(i){
   PC.i = i; var p = pcPiece(); if (!p) return;
-  document.getElementById('pc-etape').innerHTML = MB_ETAPES.map(function(e){ return '<option'+(e===p.etape?' selected':'')+'>'+e+'</option>'; }).join('');
+  pcRendreFrise();
   ['nom','matiere','couleurs','finition','taille','quantite','delai','fournisseur','gravure','notes','note'].forEach(function(k){ document.getElementById('pc-'+k).value = p[k] || ''; });
   document.getElementById('pc-format').value = p.format || 'addon';
   pcRendreTout(); document.getElementById('pc-voile').classList.add('ouvert');
@@ -1355,9 +1362,16 @@ function pcFermer(){ document.getElementById('pc-voile').classList.remove('ouver
 function pcChamp(k, v){ var p = pcPiece(); if (!p) return; p[k] = v; mbPlusTard(); if (k === 'format') pcRendrePlan(); }
 function pcSupprimer(){ var p = pcPiece(); if (!p || !confirm('Supprimer la pièce « '+(p.nom||'sans nom')+' » ?')) return; MB.ouvert.pieces.splice(PC.i,1); mbPlusTard(); pcFermer(); }
 function pcRendreTout(){ pcRendreCroquis(); pcRendrePhoto(); pcRendreEtapes(); pcRendreDessin(); pcRendreFichiers(); pcRendrePierres(); pcRendrePlan(); pcRendreFiche(); }
+function pcRendreFrise(){
+  var p = pcPiece(), cur = MB_ETAPES.indexOf(mbEtapeDe(p));
+  document.getElementById('pc-frise').innerHTML = MB_ETAPES.map(function(e, i){
+    return '<span class="pc-fr'+(i < cur ? ' passe' : i === cur ? ' ici' : '')+'" onclick="pcChoisirEtape('+i+')">'+e+'</span>'+(i < MB_ETAPES.length-1 ? '<i class="pc-fl">›</i>' : '');
+  }).join('');
+}
+function pcChoisirEtape(i){ var p = pcPiece(); p.etape = MB_ETAPES[i]; mbPlusTard(); pcRendreFrise(); }
 function pcRendreEtapes(){
   var p = pcPiece(), a = pcAuto(p);
-  document.getElementById('pc-etapes').innerHTML = PC_AUTO.map(function(s){ return '<span class="pc-etape auto'+(a[s[0]]?' fait':'')+'" title="se coche tout seul">'+(a[s[0]]?'✓ ':'○ ')+s[1]+'</span>'; }).join('');
+  document.getElementById('pc-etapes').innerHTML = PC_AUTO.map(function(s){ return '<span class="pc-auto'+(a[s[0]]?' fait':'')+'" title="se coche tout seul">'+(a[s[0]]?'✓ ':'○ ')+s[1]+'</span>'; }).join('');
 }
 function pcRendrePhoto(){
   var p = pcPiece();
