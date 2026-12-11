@@ -565,7 +565,7 @@
   .stage-legend-item { display: flex; align-items: center; gap: 0.3rem; }
 </style>
 
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600;700&family=Anton&family=Space+Mono&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   /* ====== Habillage plus doux et plus lisible (nov. 2026) ====== */
   body{font-family:Poppins,-apple-system,sans-serif;background:#f6f2ec;color:#26221f;}
@@ -944,7 +944,7 @@
     <div class="mb-ajout" onclick="document.getElementById('mb-fichiers').click()">📷 Ajouter des images — clique, glisse-les ici, ou colle-les (⌘V)</div>
     <input type="file" id="mb-fichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterFichiers(this.files);this.value=''">
     <div class="mb-images" id="mb-images"></div>
-    <div class="mb-ptitre">💍 Pièces déjà faites <button class="mb-plus" onclick="document.getElementById('mb-pfichiers').click()">＋ ajouter une pièce (photo)</button><button class="mb-plus" onclick="pcNouvelle()">＋ pièce sans photo</button></div>
+    <div class="mb-ptitre">💍 Pièces déjà faites <button class="mb-plus" onclick="document.getElementById('mb-pfichiers').click()">＋ ajouter une pièce (photo)</button><button class="mb-plus" onclick="pcNouvelle()">＋ pièce (tableau vide)</button></div>
     <input type="file" id="mb-pfichiers" accept="image/*" multiple style="display:none" onchange="mbAjouterPieces(this.files);this.value=''">
     <div class="mb-pieces" id="mb-pieces"></div>
     <div style="margin-top:12px;font-size:.75rem;color:var(--gris);">Notes</div>
@@ -1143,12 +1143,12 @@ function mbEtapeDe(p){ var e = p.etape; if (MB_ETAPES.indexOf(e) < 0) e = MB_ETA
 function mbRendrePieces(){
   var b = MB.ouvert, h = '';
   (b.pieces||[]).forEach(function(p, i){
-    h += '<div class="mb-piece">' + (p.url ? '<img src="'+p.url+'" onclick="mbLoupe(\''+p.url+'\')">' : '<div class="ph" style="cursor:pointer" onclick="pcOuvrir('+i+')">'+(p.sansPhoto?'📷 pas de photo':'⏳ envoi…')+'</div>');
+    h += '<div class="mb-piece">' + (p.url ? '<img src="'+p.url+'" onclick="mbLoupe(\''+p.url+'\')">' : '<div class="ph" style="cursor:pointer" onclick="pcOuvrir('+i+')">'+(p.sansPhoto?'📌 tableau':'⏳ envoi…')+'</div>');
     h += '<div class="mb-piece-c"><input class="nom" placeholder="Nom de la pièce…" value="'+mbEsc(p.nom)+'" oninput="mbPiece('+i+',\'nom\',this.value)">';
     h += '<select onchange="mbPiece('+i+',\'etape\',this.value)">' + MB_ETAPES.map(function(e){ return '<option'+(e===mbEtapeDe(p)?' selected':'')+'>'+e+'</option>'; }).join('') + '</select>';
     h += '<textarea placeholder="Où on en est… (ex. attente pierres, photo à refaire)" oninput="mbPiece('+i+',\'note\',this.value)">'+mbEsc(p.note)+'</textarea>';
-    var ok = typeof pcAuto === 'function' ? pcAuto(p) : {};
-    h += '<button class="mb-plus" style="align-self:flex-start;font-size:.76rem" onclick="pcOuvrir('+i+')">🔍 Tout voir — plan, fiche fournisseur'+(ok.plan?' · plan ✓':'')+(ok.fiche?' · fiche ✓':'')+'</button></div>';
+    var n = (p.tableau||[]).length;
+    h += '<button class="mb-plus" style="align-self:flex-start;font-size:.76rem" onclick="pcOuvrir('+i+')">📌 Ouvrir le tableau'+(n?' · '+n+' élément'+(n>1?'s':''):'')+'</button></div>';
     h += '<button class="mb-x" title="Retirer" onclick="mbRetirerPiece('+i+')">✕</button></div>';
   });
   document.getElementById('mb-pieces').innerHTML = h;
@@ -1237,716 +1237,158 @@ async function mbAjouterFichiers(liste){
 </script>
 
 <style>
-  .pc-frise{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;}
-  .pc-fr{border:1px solid #e0d3bb;border-radius:999px;padding:5px 10px;font-size:.78rem;cursor:pointer;background:#fff;color:#7a6a50;user-select:none;}
-  .pc-fr.passe{background:#efe4cf;border-color:#efe4cf;color:#5a4a30;}
-  .pc-fr.ici{background:#2a2a2a;border-color:#2a2a2a;color:#fff;font-weight:600;}
-  .pc-fl{font-style:normal;color:#c9b89a;}
-  .mb-titre-sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.8px;color:#a08a64;margin:18px 0 4px;}
-  #pc-voile{position:fixed;inset:0;background:rgba(20,16,12,.6);z-index:1050;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:26px 12px;}
+  /* Tableau d'une pièce : mur de liège libre (photos, post-its, fichiers) */
+  #pc-voile{position:fixed;inset:0;background:rgba(20,16,12,.65);z-index:1050;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:18px 10px;}
   #pc-voile.ouvert{display:flex;}
-  .pc-ed{background:#fffdf9;border-radius:18px;width:min(1150px,100%);padding:22px;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.3);}
-  .pc-grille{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
-  @media(max-width:800px){.pc-grille{grid-template-columns:1fr 1fr;}}
-  .pc-grille label,.pc-l{font-size:.72rem;color:var(--gris);display:flex;flex-direction:column;gap:3px;}
-  .pc-grille input,.pc-grille select,.pc-ed textarea,.pc-pierre input,.pc-pierre select{padding:7px 9px;border:1px solid #e3d9c6;border-radius:9px;font-size:.86rem;background:#fff;font-family:inherit;}
-  .pc-etapes{display:flex;flex-wrap:wrap;gap:6px;}
-  .pc-auto{border:1px solid #e0d3bb;border-radius:999px;padding:4px 11px;font-size:.76rem;background:#fff;user-select:none;cursor:default;}
-  .pc-auto.fait{background:#2a2a2a;color:#fff;border-color:#2a2a2a;}
-  .pc-pierre{display:flex;gap:6px;align-items:center;margin:4px 0;}
-  .pc-pierre input[type=number]{width:64px;}
-  .pc-zone{border:2px dashed #d8c9ad;border-radius:12px;padding:12px;text-align:center;color:#8a7552;cursor:pointer;font-size:.85rem;}
-  .pc-dessin img{max-width:100%;border-radius:8px;border:1px solid #eee;}
-  .pc-plan{background:#fff;border:1px solid #eadfcd;border-radius:12px;padding:10px;overflow-x:auto;}
-  .pc-plan svg{width:100%;height:auto;min-width:700px;touch-action:none;}
-  .pc-plan circle.pz{cursor:grab;}
-  .pc-leg{display:flex;flex-wrap:wrap;gap:12px;font-size:.78rem;margin-top:8px;}
-  .pc-leg span i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #555;vertical-align:-2px;margin-right:4px;}
-  .pc-fiche{background:#fff;border:1px solid #eadfcd;border-radius:12px;padding:14px;font-size:.86rem;}
-  .pc-fiche table{border-collapse:collapse;width:100%;margin:8px 0;}
-  .pc-fiche td{border-bottom:1px solid #f0e8da;padding:5px 6px;vertical-align:top;}
-  .pc-fiche td:first-child{color:var(--gris);width:38%;}
-  .pc-onglets button{margin-right:6px;}
-  .pc-attente{font-size:.82rem;color:#8a7552;margin-left:8px;}
+  .tb-cadre{width:min(1240px,100%);background:#6b4a2e;border-radius:16px;padding:14px;box-shadow:0 24px 70px rgba(0,0,0,.45);position:relative;}
+  .tb-haut{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+  .tb-haut input.tb-nom{flex:1;min-width:200px;background:transparent;border:none;border-bottom:1px dashed rgba(255,255,255,.35);color:#fff8ea;font-family:'Caveat',cursive;font-size:2rem;font-weight:700;outline:none;padding:0 4px;}
+  .tb-haut select{background:#fff8ea;border:none;border-radius:999px;padding:6px 12px;font-size:.82rem;}
+  .tb-outil{background:#fff8ea !important;color:#4a3520 !important;border:none;border-radius:999px;padding:7px 13px;font-size:.84rem;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;}
+  .tb-outil:hover{background:#fff;}
+  .tb-pastille{width:18px;height:18px;border-radius:50%;border:2px solid #fff8ea;cursor:pointer;display:inline-block;}
+  .tb-fermer{background:none;border:none;color:#fff8ea;font-size:1.8rem;cursor:pointer;line-height:1;padding:0 6px;}
+  .tb-liege{position:relative;height:720px;border-radius:10px;overflow:hidden;
+    background-color:#c9a27a;
+    background-image:radial-gradient(rgba(90,55,25,.22) 1px,transparent 1.4px),radial-gradient(rgba(255,240,215,.18) 1px,transparent 1.6px),radial-gradient(rgba(70,40,15,.12) 2px,transparent 2.6px);
+    background-size:7px 7px,11px 11px,23px 23px;background-position:0 0,3px 5px,9px 2px;
+    box-shadow:inset 0 0 40px rgba(60,35,10,.45);}
+  .tb-liege.survol{outline:4px dashed #fff8ea;outline-offset:-10px;}
+  .tb-vide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:rgba(255,248,234,.9);font-family:'Caveat',cursive;font-size:1.7rem;pointer-events:none;padding:40px;}
+  .tb-el{position:absolute;touch-action:none;cursor:grab;user-select:none;transition:box-shadow .15s;}
+  .tb-el:active{cursor:grabbing;}
+  .tb-el.dessus{z-index:50;}
+  .tb-photo{background:#fff;padding:9px 9px 30px;box-shadow:0 6px 16px rgba(40,20,5,.35);}
+  .tb-photo img{display:block;width:100%;pointer-events:none;}
+  .tb-photo .tb-leg{position:absolute;left:8px;right:8px;bottom:5px;font-family:'Caveat',cursive;font-size:1.05rem;color:#444;text-align:center;outline:none;min-height:1.1em;cursor:text;}
+  .tb-scotch{position:absolute;top:-11px;left:50%;width:70px;height:22px;margin-left:-35px;background:rgba(255,250,225,.62);box-shadow:0 1px 2px rgba(0,0,0,.12);transform:rotate(-4deg);}
+  .tb-note{padding:24px 14px 14px;box-shadow:0 8px 14px rgba(40,20,5,.3);min-height:120px;}
+  .tb-note::before{content:'';position:absolute;top:7px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a8a,#b31414);box-shadow:0 2px 3px rgba(0,0,0,.35);}
+  .tb-note .tb-txt{font-family:'Caveat',cursive;font-size:1.45rem;line-height:1.15;color:#2b2b2b;outline:none;min-height:80px;white-space:pre-wrap;word-break:break-word;cursor:text;margin-top:6px;}
+  .tb-txt:empty::before{content:attr(data-ph);opacity:.4;}
+  .tb-fichier{background:#fffdf6;padding:12px 14px;box-shadow:0 5px 12px rgba(40,20,5,.3);border-radius:3px;display:flex;align-items:center;gap:10px;width:200px;}
+  .tb-fichier .ic{font-size:2rem;}
+  .tb-fichier a{font-size:.8rem;color:#333;word-break:break-all;}
+  .tb-x,.tb-tourne{position:absolute;top:-12px;width:26px;height:26px;border-radius:50%;border:none;background:#222;color:#fff;font-size:.8rem;cursor:pointer;opacity:0;transition:opacity .15s;z-index:3;}
+  .tb-x{right:-12px;} .tb-tourne{right:18px;}
+  .tb-el:hover .tb-x,.tb-el:hover .tb-tourne,.tb-el:hover .tb-taille{opacity:1;}
+  .tb-taille{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;border-radius:50%;background:#222;cursor:nwse-resize;opacity:0;transition:opacity .15s;z-index:3;}
+  .tb-bas{display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:#fff8ea;font-size:.8rem;}
+  .tb-bas button{background:none;border:1px solid rgba(255,248,234,.4);color:#fff8ea;border-radius:999px;padding:5px 12px;cursor:pointer;font-family:inherit;}
 </style>
 
 <div id="pc-voile" onclick="if(event.target===this)pcFermer()">
-  <div class="pc-ed">
-    <button class="mb-fermer" onclick="pcFermer()" title="Fermer">×</button>
-    <input class="mb-ed-titre" id="pc-nom" placeholder="Nom de la pièce… (ex. Cœurs oxydés)" oninput="pcChamp('nom',this.value)">
-    <div class="mb-titre-sec">Avancée du projet</div>
-    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
-      <div id="pc-photo"></div>
-      <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:8px">
-        <div class="pc-l">Où on en est (clique l'étape atteinte)<div class="pc-frise" id="pc-frise"></div></div>
-        <label class="pc-l">Note d'avancée<textarea id="pc-note" rows="2" placeholder="ex. attente pierres, photo à refaire" oninput="pcChamp('note',this.value)"></textarea></label>
-        <div class="pc-etapes" id="pc-etapes"></div>
-      </div>
+  <div class="tb-cadre">
+    <div class="tb-haut">
+      <input class="tb-nom" id="tb-nom" placeholder="Nom de la pièce…" oninput="pcChamp('nom',this.value)">
+      <select id="tb-etape" onchange="pcChamp('etape',this.value)"></select>
+      <button class="tb-fermer" onclick="pcFermer()" title="Fermer">×</button>
     </div>
-    <input type="file" id="pc-f-photo" accept="image/*" style="display:none" onchange="pcPhoto(this.files[0]);this.value=''">
-
-    <div class="mb-titre-sec">La pièce</div>
-    <div class="pc-grille">
-      <label>Format<select id="pc-format" onchange="pcChamp('format',this.value)"><option>addon</option><option>deux tiers</option><option>medium</option><option>mini</option><option>base</option><option>autre</option></select></label>
-      <label>Matière<input id="pc-matiere" list="pc-l-mat" placeholder="argent 925, aluminium…" oninput="pcChamp('matiere',this.value)"></label>
-      <label>Couleurs<input id="pc-couleurs" placeholder="ex. oxydé + neutre" oninput="pcChamp('couleurs',this.value)"></label>
-      <label>Finition<input id="pc-finition" placeholder="poli, froissé, cristal de givre…" oninput="pcChamp('finition',this.value)"></label>
-      <label>Taille de référence<input id="pc-taille" placeholder="58" oninput="pcChamp('taille',this.value)"></label>
-      <label>Quantité<input id="pc-quantite" placeholder="ex. 1 prototype" oninput="pcChamp('quantite',this.value)"></label>
-      <label>Délai souhaité<input id="pc-delai" placeholder="ex. 20 janvier" oninput="pcChamp('delai',this.value)"></label>
-      <label>Fournisseur<input id="pc-fournisseur" list="pc-l-four" placeholder="Icelea, gravure mood…" oninput="pcChamp('fournisseur',this.value)"></label>
+    <div class="tb-haut">
+      <button class="tb-outil" onclick="document.getElementById('tb-f-photos').click()">📷 Photos</button>
+      <button class="tb-outil" onclick="document.getElementById('tb-f-fichiers').click()">📎 Fichier</button>
+      <span class="tb-outil" style="cursor:default">📝 Post-it
+        <span class="tb-pastille" style="background:#fff27a" onclick="tbNote('#fff27a')"></span>
+        <span class="tb-pastille" style="background:#ffb8d2" onclick="tbNote('#ffb8d2')"></span>
+        <span class="tb-pastille" style="background:#a8e1ff" onclick="tbNote('#a8e1ff')"></span>
+        <span class="tb-pastille" style="background:#b8f0b0" onclick="tbNote('#b8f0b0')"></span>
+        <span class="tb-pastille" style="background:#d9c4ff" onclick="tbNote('#d9c4ff')"></span>
+        <span class="tb-pastille" style="background:#ffc58a" onclick="tbNote('#ffc58a')"></span>
+      </span>
+      <span style="color:#fff8ea;font-size:.78rem;opacity:.85">Glisse tes images ici ou colle-les (⌘V) · déplace tout à la main · coin noir = taille</span>
     </div>
-    <datalist id="pc-l-mat"><option>argent 925</option><option>aluminium</option><option>acier 316L</option><option>titane</option><option>or 9K</option><option>or 18K</option><option>céramique</option><option>tantale</option></datalist>
-    <datalist id="pc-l-four"><option>Icelea</option><option>mood gravure mécanique</option><option>mood gravure laser</option><option>bijouterie</option><option>sertisseuse</option></datalist>
-    <label class="pc-l" style="margin-top:10px">Gravure / décor<textarea id="pc-gravure" rows="2" placeholder="ex. cœurs d'un seul trait, tournés dans tous les sens, oxydés sur fond neutre" oninput="pcChamp('gravure',this.value)"></textarea></label>
-    <label class="pc-l" style="margin-top:8px">Notes (je les lis aussi pour le dessin, le plan et la fiche)<textarea id="pc-notes" rows="2" oninput="pcChamp('notes',this.value)"></textarea></label>
-
-    <div class="mb-titre-sec">Dessin à plat et fichiers</div>
-    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-      <div id="pc-croquis"></div>
-      <div><button onclick="pcFaireDessin()">✏️ Faire le dessin à plat</button> <button class="outline" onclick="pcFaireDessin(true)" title="mêmes motifs, autre ordre et autres angles">🔀 Autre disposition</button><span class="pc-attente" id="pc-dessin-attente"></span>
-      <div style="font-size:.74rem;color:var(--gris);margin-top:4px">Avec un croquis : je décalque TES motifs en belles courbes d'un seul trait et je les dispose sur l'anneau, à la vraie taille (mm). Sans croquis : je le dessine d'après la ligne « Gravure / décor ». Il arrive aussi en fichier pour Illustrator.</div></div>
+    <div class="tb-liege" id="tb-liege"></div>
+    <div class="tb-bas">
+      <button onclick="pcSupprimer()">🗑️ Supprimer cette pièce</button>
+      <button onclick="tbAgrandir()">↕ Plus de place</button>
     </div>
-    <input type="file" id="pc-f-croquis" accept="image/*" style="display:none" onchange="pcCroquis(this.files[0]);this.value=''">
-    <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px;">
-      <div class="pc-dessin" id="pc-dessin"></div>
-      <div>
-        <div class="pc-zone" onclick="document.getElementById('pc-f-ai').click()">📎 Ajouter un fichier (.ai, .pdf…)</div>
-        <input type="file" id="pc-f-ai" multiple style="display:none" onchange="pcFichiers(this.files);this.value=''">
-        <div id="pc-fichiers" style="font-size:.8rem;margin-top:8px;"></div>
-      </div>
-    </div>
-    <input type="file" id="pc-f-dessin" accept="image/*" style="display:none" onchange="pcDessin(this.files[0]);this.value=''">
-
-    <div class="mb-titre-sec">Pierres</div>
-    <div id="pc-pierres"></div>
-    <button class="outline" onclick="pcAjouterPierre()">＋ Ajouter des pierres</button>
-
-    <div class="mb-titre-sec">Plan de sertissage</div>
-    <div><button onclick="pcFairePlan()">✨ Faire le plan de sertissage</button><span class="pc-attente" id="pc-plan-attente"></span></div>
-    <div id="pc-plan" style="margin-top:10px"></div>
-
-    <div class="mb-titre-sec">Fiche fournisseur (français + anglais)</div>
-    <div><button onclick="pcFaireFiche()">📄 Préparer la fiche fournisseur</button><span class="pc-attente" id="pc-fiche-attente"></span></div>
-    <div style="font-size:.74rem;color:var(--gris);margin-top:4px">Le dossier fournisseur rassemble tout : la fiche en PDF (planche + détails, français et anglais), le dessin à plat pour Illustrator, le plan de sertissage, la photo, le croquis et tes fichiers.</div>
-    <div id="pc-fiche" style="margin-top:10px"></div>
-
-    <div style="display:flex;justify-content:space-between;margin-top:18px;">
-      <button class="danger outline" onclick="pcSupprimer()">🗑️ Supprimer cette pièce</button>
-      <button onclick="pcFermer()">Terminé</button>
-    </div>
+    <input type="file" id="tb-f-photos" accept="image/*" multiple style="display:none" onchange="tbAjouter(this.files);this.value=''">
+    <input type="file" id="tb-f-fichiers" multiple style="display:none" onchange="tbAjouter(this.files);this.value=''">
   </div>
 </div>
 
 <script>
-/* Pièces d'un moodboard : détail, avancée, plan de sertissage et fiche fournisseur préparés par l'adjoint */
-var PC = { i: -1, langue: 'fr' };
-var PC_AUTO = [['dessin','Dessin à plat'],['fichier','Fichier .ai'],['pierres','Pierres choisies'],['plan','Plan de sertissage'],['fiche','Fiche fournisseur']];
-var PC_TAILLES = ['0.8','0.9','1','1.3','1.6','1.9','2.1','2.5','3'];
-var PC_SORTES = ['diamant','diamant noir','diamant brun','saphir bleu','saphir bleu clair','saphir rose','saphir jaune','saphir orange','améthyste','rubis','tsavorite','topaze','zircon'];
-function pcEsc(s){ return mbEsc(s); }
+/* Tableau d'une pièce : un mur de liège où l'on pose librement photos, post-its et fichiers */
+var PC = { i: -1 };
 function pcPiece(){ return MB.ouvert && MB.ouvert.pieces ? MB.ouvert.pieces[PC.i] : null; }
-function pcHauteur(f){ f = String(f||'').toLowerCase(); return f.indexOf('deux')>=0 ? 4.85 : f.indexOf('medium')>=0 ? 2.45 : f.indexOf('mini')>=0 ? 1.2 : 7.1; }
-function pcAuto(p){ return { dessin: !!(p.dessin&&p.dessin.url), fichier: !!(p.fichiers&&p.fichiers.length), pierres: !!(p.pierres&&p.pierres.some(function(g){return +g.n>0;})), plan: !!(p.plan&&p.plan.positions&&p.plan.positions.length), fiche: !!(p.fiche&&p.fiche.fr) }; }
-
-/* une pièce sans photo (la photo peut venir plus tard) */
-function pcNouvelle(){ var b = MB.ouvert; b.pieces = b.pieces || []; b.pieces.push({ url: '', nom: '', etape: MB_ETAPES[0], note: '', format: 'addon', pierres: [], fichiers: [], sansPhoto: true }); mbPlusTard(); mbRendrePieces(); pcOuvrir(b.pieces.length-1); }
+function pcNouvelle(){ var b = MB.ouvert; b.pieces = b.pieces || []; b.pieces.push({ url: '', nom: '', etape: MB_ETAPES[0], note: '', sansPhoto: true, tableau: [] }); mbPlusTard(); mbRendrePieces(); pcOuvrir(b.pieces.length-1); }
 function pcOuvrir(i){
   PC.i = i; var p = pcPiece(); if (!p) return;
-  pcRendreFrise();
-  ['nom','matiere','couleurs','finition','taille','quantite','delai','fournisseur','gravure','notes','note'].forEach(function(k){ document.getElementById('pc-'+k).value = p[k] || ''; });
-  document.getElementById('pc-format').value = p.format || 'addon';
-  pcRendreTout(); document.getElementById('pc-voile').classList.add('ouvert');
+  p.tableau = p.tableau || [];
+  if (!p.tableau.length && p.url) p.tableau.push({ id: mbUid(), t: 'photo', url: p.url, x: 40, y: 40, w: 260, r: -3 });
+  document.getElementById('tb-nom').value = p.nom || '';
+  var et = document.getElementById('tb-etape'); et.innerHTML = MB_ETAPES.map(function(e){ return '<option'+(e===mbEtapeDe(p)?' selected':'')+'>'+e+'</option>'; }).join('');
+  document.getElementById('tb-liege').style.height = (p.hauteurTableau || 720) + 'px';
+  tbRendre(); document.getElementById('pc-voile').classList.add('ouvert');
 }
-function pcFermer(){ document.getElementById('pc-voile').classList.remove('ouvert'); PC.i = -1; mbRendrePieces(); mbRendre(); }
-function pcChamp(k, v){ var p = pcPiece(); if (!p) return; p[k] = v; mbPlusTard(); if (k === 'format') pcRendrePlan(); }
-function pcSupprimer(){ var p = pcPiece(); if (!p || !confirm('Supprimer la pièce « '+(p.nom||'sans nom')+' » ?')) return; MB.ouvert.pieces.splice(PC.i,1); mbPlusTard(); pcFermer(); }
-function pcRendreTout(){ pcRendreCroquis(); pcRendrePhoto(); pcRendreEtapes(); pcRendreDessin(); pcRendreFichiers(); pcRendrePierres(); pcRendrePlan(); pcRendreFiche(); }
-function pcRendreFrise(){
-  var p = pcPiece(), cur = MB_ETAPES.indexOf(mbEtapeDe(p));
-  document.getElementById('pc-frise').innerHTML = MB_ETAPES.map(function(e, i){
-    return '<span class="pc-fr'+(i < cur ? ' passe' : i === cur ? ' ici' : '')+'" onclick="pcChoisirEtape('+i+')">'+e+'</span>'+(i < MB_ETAPES.length-1 ? '<i class="pc-fl">›</i>' : '');
-  }).join('');
-}
-function pcChoisirEtape(i){ var p = pcPiece(); p.etape = MB_ETAPES[i]; mbPlusTard(); pcRendreFrise(); }
-function pcRendreEtapes(){
-  var p = pcPiece(), a = pcAuto(p);
-  document.getElementById('pc-etapes').innerHTML = PC_AUTO.map(function(s){ return '<span class="pc-auto'+(a[s[0]]?' fait':'')+'" title="se coche tout seul">'+(a[s[0]]?'✓ ':'○ ')+s[1]+'</span>'; }).join('');
-}
-function pcRendrePhoto(){
-  var p = pcPiece();
-  document.getElementById('pc-photo').innerHTML = p.url
-    ? '<img src="'+p.url+'" style="width:150px;height:150px;object-fit:cover;border-radius:10px;cursor:zoom-in" onclick="mbLoupe(\''+p.url+'\')"><div><button class="outline" style="margin-top:4px;font-size:.75rem" onclick="document.getElementById(\'pc-f-photo\').click()">Changer la photo</button></div>'
-    : '<div class="pc-zone" style="width:150px;height:150px;display:flex;align-items:center;justify-content:center" onclick="document.getElementById(\'pc-f-photo\').click()">📷 Photo de la pièce</div>';
-}
-async function pcPhoto(f){ var p = pcPiece(); if (!p || !f) return; try { p.url = await pcEnvoyer(await mbReduire(f)); delete p.sansPhoto; mbPlusTard(); } catch(e) { alert('La photo n\'a pas pu être envoyée.'); } pcRendrePhoto(); }
+function pcFermer(){ var p = pcPiece(); if (p) { var ph = (p.tableau||[]).filter(function(e){ return e.t === 'photo'; })[0]; if (!p.url && ph) { p.url = ph.url; delete p.sansPhoto; mbPlusTard(); } }
+  document.getElementById('pc-voile').classList.remove('ouvert'); PC.i = -1; mbRendrePieces(); mbRendre(); }
+function pcChamp(k, v){ var p = pcPiece(); if (!p) return; p[k] = v; mbPlusTard(); }
+function pcSupprimer(){ var p = pcPiece(); if (!p || !confirm('Supprimer la pièce « '+(p.nom||'sans nom')+' » et son tableau ?')) return; MB.ouvert.pieces.splice(PC.i,1); mbPlusTard(); PC.i = -1; document.getElementById('pc-voile').classList.remove('ouvert'); mbRendrePieces(); mbRendre(); }
+function tbAgrandir(){ var p = pcPiece(); p.hauteurTableau = (p.hauteurTableau || 720) + 360; document.getElementById('tb-liege').style.height = p.hauteurTableau + 'px'; mbPlusTard(); }
 
-/* dessin + fichiers */
-function pcRendreDessin(){
-  var p = pcPiece(), el = document.getElementById('pc-dessin');
-  el.innerHTML = (p.dessin && p.dessin.url)
-    ? '<img src="'+p.dessin.url+'"><div style="margin-top:6px"><button class="outline" onclick="document.getElementById(\'pc-f-dessin\').click()">Changer le dessin</button></div>'
-    : '<div class="pc-zone" onclick="document.getElementById(\'pc-f-dessin\').click()">🖼️ Ajouter le dessin à plat de l\'anneau (image PNG ou JPG, la hauteur de l\'image = la hauteur de l\'anneau)</div>';
-}
-async function pcEnvoyer(f){
-  var fd = new FormData(); fd.append('file', f);
-  var r = await fetch('/api/carnet/upload', { method: 'POST', body: fd }); var j = await r.json();
-  if (!r.ok || !j.url) throw new Error(j.error || 'envoi'); return j.url;
-}
-async function pcDessin(f){
-  var p = pcPiece(); if (!p || !f) return;
-  document.getElementById('pc-dessin').innerHTML = '⏳ envoi du dessin…';
-  try {
-    var dims = await new Promise(function(ok){ var u = URL.createObjectURL(f), im = new Image(); im.onload = function(){ ok({ w: im.naturalWidth, h: im.naturalHeight }); URL.revokeObjectURL(u); }; im.onerror = function(){ ok({}); }; im.src = u; });
-    var url = await pcEnvoyer(f);
-    p.dessin = { url: url, w: dims.w, h: dims.h }; if (p.plan) p.plan.url = '';
-    mbPlusTard();
-  } catch(e) { alert('Le dessin n\'a pas pu être envoyé.'); }
-  pcRendreTout();
-}
-async function pcFichiers(liste){
-  var p = pcPiece(); if (!p) return; p.fichiers = p.fichiers || [];
+function tbHasard(a, b){ return a + Math.random() * (b - a); }
+function tbPlace(w){ var L = document.getElementById('tb-liege'); return { x: Math.round(tbHasard(30, Math.max(40, L.clientWidth - w - 30))), y: Math.round(tbHasard(30, Math.max(40, Math.min(L.clientHeight, 720) - 260))) }; }
+function tbNote(c){ var p = pcPiece(), pl = tbPlace(200); p.tableau.push({ id: mbUid(), t: 'note', c: c, txt: '', x: pl.x, y: pl.y, w: 200, r: Math.round(tbHasard(-5, 5)) }); mbPlusTard(); tbRendre(); var els = document.querySelectorAll('#tb-liege .tb-txt'); if (els.length) els[els.length-1].focus(); }
+async function tbAjouter(liste){
+  var p = pcPiece(); if (!p || !liste || !liste.length) return;
   for (var i = 0; i < liste.length; i++) {
-    document.getElementById('pc-fichiers').innerHTML = '⏳ envoi de ' + pcEsc(liste[i].name) + '…';
-    try { p.fichiers.push({ url: await pcEnvoyer(liste[i]), name: liste[i].name }); mbPlusTard(); } catch(e) { alert('Pas pu envoyer ' + liste[i].name); }
+    var f = liste[i], img = /^image\//.test(f.type), pl = tbPlace(img ? 240 : 200);
+    var el = { id: mbUid(), t: img ? 'photo' : 'fichier', url: '', name: f.name, x: pl.x, y: pl.y, w: img ? 240 : 200, r: img ? Math.round(tbHasard(-6, 6)) : Math.round(tbHasard(-3, 3)), charge: true };
+    p.tableau.push(el); tbRendre();
+    try {
+      var fd = new FormData(); fd.append('file', img ? await mbReduire(f) : f);
+      var r = await fetch('/api/carnet/upload', { method: 'POST', body: fd }); var j = await r.json();
+      if (!r.ok || !j.url) throw new Error(j.error || 'envoi');
+      el.url = j.url; delete el.charge;
+    } catch(e) { p.tableau.splice(p.tableau.indexOf(el), 1); alert('Pas pu envoyer ' + f.name); }
+    mbPlusTard(); if (pcPiece() === p) tbRendre();
   }
-  pcRendreFichiers(); pcRendreEtapes();
 }
-function pcRendreFichiers(){
-  var p = pcPiece();
-  document.getElementById('pc-fichiers').innerHTML = (p.fichiers||[]).map(function(f, i){ return '<div>📄 <a href="'+f.url+'" target="_blank">'+pcEsc(f.name||'fichier')+'</a> <button class="outline" style="padding:0 6px" onclick="pcRetirerFichier('+i+')">✕</button></div>'; }).join('') || '<span style="color:var(--gris)">aucun fichier</span>';
+function tbRendre(){
+  var p = pcPiece(), L = document.getElementById('tb-liege'); if (!p) return;
+  var h = '';
+  p.tableau.forEach(function(e, k){
+    var st = 'left:'+e.x+'px;top:'+e.y+'px;width:'+e.w+'px;transform:rotate('+(e.r||0)+'deg);z-index:'+(k+1)+';';
+    var outils = '<button class="tb-x" title="Enlever" onclick="tbEnlever(\''+e.id+'\')">✕</button><button class="tb-tourne" title="Tourner" onclick="tbTourner(\''+e.id+'\')">↻</button><span class="tb-taille" data-id="'+e.id+'"></span>';
+    if (e.t === 'photo') h += '<div class="tb-el tb-photo" data-id="'+e.id+'" style="'+st+'"><span class="tb-scotch"></span>'+(e.charge?'<div style="height:'+Math.round(e.w*0.8)+'px;display:flex;align-items:center;justify-content:center;color:#999">⏳</div>':'<img src="'+e.url+'" ondblclick="mbLoupe(\''+e.url+'\')">')+'<div class="tb-leg" contenteditable="true" data-id="'+e.id+'" oninput="tbTexte(this,\'leg\')">'+mbEsc(e.leg||'')+'</div>'+outils+'</div>';
+    else if (e.t === 'note') h += '<div class="tb-el tb-note" data-id="'+e.id+'" style="'+st+'background:'+e.c+'"><div class="tb-txt" contenteditable="true" data-id="'+e.id+'" oninput="tbTexte(this,\'txt\')" data-ph="écris ici…">'+mbEsc(e.txt||'')+'</div>'+outils+'</div>';
+    else h += '<div class="tb-el tb-fichier" data-id="'+e.id+'" style="'+st+'"><span class="ic">'+(/\.ai$/i.test(e.name||'')?'🎨':/\.pdf$/i.test(e.name||'')?'📕':'📄')+'</span>'+(e.charge?'<span>⏳ '+mbEsc(e.name)+'</span>':'<a href="'+e.url+'" target="_blank" download>'+mbEsc(e.name||'fichier')+'</a>')+outils+'</div>';
+  });
+  if (!p.tableau.length) h += '<div class="tb-vide">Ton tableau est vide… pose des photos, des croquis, des fichiers et des post-its 🌸</div>';
+  L.innerHTML = h;
 }
-function pcRetirerFichier(i){ pcPiece().fichiers.splice(i,1); mbPlusTard(); pcRendreFichiers(); pcRendreEtapes(); }
+function tbTrouve(id){ var p = pcPiece(); for (var i = 0; i < p.tableau.length; i++) if (p.tableau[i].id === id) return p.tableau[i]; return null; }
+function tbTexte(div, k){ var e = tbTrouve(div.dataset.id); if (e) { e[k] = div.innerText; mbPlusTard(); } }
+function tbEnlever(id){ var p = pcPiece(), e = tbTrouve(id); if (!e) return; if ((e.t !== 'note' || e.txt) && !confirm('Enlever cet élément du tableau ?')) return; p.tableau.splice(p.tableau.indexOf(e), 1); mbPlusTard(); tbRendre(); }
+function tbTourner(id){ var e = tbTrouve(id); e.r = ((e.r || 0) + 8 > 20) ? -16 : (e.r || 0) + 8; mbPlusTard(); tbRendre(); }
 
-// remplace les copies (<use>) par de vrais traits : Illustrator et le fichier vectoriel les lisent alors sans perte
-function pcAplatirSvg(txt){
-  var doc = new DOMParser().parseFromString(txt, 'image/svg+xml'), svg = doc.documentElement, NS = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
-  for (var tour = 0; tour < 5; tour++) {
-    var uses = svg.getElementsByTagName('use'); if (!uses.length) break;
-    Array.prototype.slice.call(uses).forEach(function(u){
-      var ref = (u.getAttribute('href') || u.getAttributeNS(XL, 'href') || '').replace('#', ''), cible = ref && doc.getElementById(ref);
-      var g = doc.createElementNS(NS, 'g'), tr = [];
-      var ux = +u.getAttribute('x') || 0, uy = +u.getAttribute('y') || 0;
-      if (u.getAttribute('transform')) tr.push(u.getAttribute('transform'));
-      if (ux || uy) tr.push('translate(' + ux + ',' + uy + ')');
-      if (tr.length) g.setAttribute('transform', tr.join(' '));
-      ['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','opacity'].forEach(function(a){ if (u.getAttribute(a)) g.setAttribute(a, u.getAttribute(a)); });
-      if (cible) { var c = cible.cloneNode(true); c.removeAttribute('id'); g.appendChild(c); }
-      u.parentNode.replaceChild(g, u);
-    });
-  }
-  Array.prototype.slice.call(svg.getElementsByTagName('defs')).forEach(function(d){ Array.prototype.slice.call(d.children).forEach(function(e){ if (e.tagName.toLowerCase() !== 'clippath') d.removeChild(e); }); });
-  if (!svg.getAttribute('xmlns:xlink')) svg.setAttribute('xmlns:xlink', XL);
-  return new XMLSerializer().serializeToString(svg);
-}
-/* ===== Dessin à plat « comme Claude le fait » : on décalque les VRAIS motifs du croquis en belles courbes d'un seul trait,
-   puis on les dispose sur l'anneau (tournés, décalés, coupés aux bords). Tout se fait dans le navigateur. ===== */
-var PCT = (function(){
-  function gaussK(n, sig){ var k = [], s = 0, c = (n-1)/2; for (var i = 0; i < n; i++){ var v = Math.exp(-((i-c)*(i-c))/(2*sig*sig)); k.push(v); s += v; } return k.map(function(v){ return v/s; }); }
-  function flou(src, W, H, k){ // flou séparable
-    var r = (k.length-1)/2, tmp = new Float32Array(W*H), out = new Float32Array(W*H);
-    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++){ var s = 0; for (var i = -r; i <= r; i++){ var xx = Math.min(W-1, Math.max(0, x+i)); s += src[y*W+xx]*k[i+r]; } tmp[y*W+x] = s; }
-    for (var y2 = 0; y2 < H; y2++) for (var x2 = 0; x2 < W; x2++){ var s2 = 0; for (var j = -r; j <= r; j++){ var yy = Math.min(H-1, Math.max(0, y2+j)); s2 += tmp[yy*W+x2]*k[j+r]; } out[y2*W+x2] = s2; }
-    return out;
-  }
-  function fond(g, W, H){ // fond du papier : médiane sur image réduite, puis agrandie
-    var f = 8, w = Math.ceil(W/f), h = Math.ceil(H/f), petit = new Float32Array(w*h);
-    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++){ var s = 0, n = 0; for (var a = 0; a < f; a++) for (var b = 0; b < f; b++){ var yy = y*f+a, xx = x*f+b; if (yy < H && xx < W){ s += g[yy*W+xx]; n++; } } petit[y*w+x] = s/n; }
-    var med = new Float32Array(w*h), R = 4, tab = [];
-    for (var y1 = 0; y1 < h; y1++) for (var x1 = 0; x1 < w; x1++){ tab.length = 0;
-      for (var a1 = -R; a1 <= R; a1++) for (var b1 = -R; b1 <= R; b1++){ var y3 = Math.min(h-1, Math.max(0, y1+a1)), x3 = Math.min(w-1, Math.max(0, x1+b1)); tab.push(petit[y3*w+x3]); }
-      tab.sort(function(p, q){ return p-q; }); med[y1*w+x1] = tab[tab.length>>1]; }
-    var out = new Float32Array(W*H);
-    for (var y4 = 0; y4 < H; y4++){ var fy = Math.min(h-1.001, Math.max(0, (y4+.5)/f-.5)), y0 = Math.floor(fy), dy = fy-y0;
-      for (var x4 = 0; x4 < W; x4++){ var fx = Math.min(w-1.001, Math.max(0, (x4+.5)/f-.5)), x0 = Math.floor(fx), dx = fx-x0;
-        out[y4*W+x4] = med[y0*w+x0]*(1-dx)*(1-dy) + med[y0*w+x0+1]*dx*(1-dy) + med[(y0+1)*w+x0]*(1-dx)*dy + med[(y0+1)*w+x0+1]*dx*dy; } }
-    return out;
-  }
-  function otsu(d, n){ var h = new Float64Array(256); for (var i = 0; i < n; i++) h[Math.min(255, Math.max(0, Math.round(d[i])))]++;
-    var tot = 0; for (var t = 0; t < 256; t++) tot += t*h[t]; var sB = 0, wB = 0, best = 0, th = 0;
-    for (var t2 = 0; t2 < 256; t2++){ wB += h[t2]; if (!wB) continue; var wF = n-wB; if (!wF) break; sB += t2*h[t2]; var mB = sB/wB, mF = (tot-sB)/wF, v = wB*wF*(mB-mF)*(mB-mF); if (v > best){ best = v; th = t2; } }
-    return th; }
-  function maxMin(m, W, H, r, estMax){ // dilatation / érosion carrée séparable
-    var t = new Uint8Array(W*H), o = new Uint8Array(W*H);
-    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++){ var v = estMax ? 0 : 1; for (var i = -r; i <= r; i++){ var xx = x+i; var p = (xx < 0 || xx >= W) ? (estMax ? 0 : 1) : m[y*W+xx]; if (estMax ? p : !p){ v = estMax ? 1 : 0; break; } } t[y*W+x] = v; }
-    for (var y2 = 0; y2 < H; y2++) for (var x2 = 0; x2 < W; x2++){ var v2 = estMax ? 0 : 1; for (var j = -r; j <= r; j++){ var yy = y2+j; var q = (yy < 0 || yy >= H) ? (estMax ? 0 : 1) : t[yy*W+x2]; if (estMax ? q : !q){ v2 = estMax ? 1 : 0; break; } } o[y2*W+x2] = v2; }
-    return o; }
-  function composantes(m, W, H){ var lab = new Int32Array(W*H), st = [null], pile = new Int32Array(W*H);
-    for (var i = 0; i < W*H; i++){ if (!m[i] || lab[i]) continue; var id = st.length, n = 0, top = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, sx = 0, sy = 0; pile[top++] = i; lab[i] = id;
-      while (top){ var p = pile[--top], px = p % W, py = (p / W) | 0; n++; sx += px; sy += py; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
-        for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++){ if (!a && !b) continue; var X = px+b, Y = py+a; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; var q = Y*W+X; if (m[q] && !lab[q]){ lab[q] = id; pile[top++] = q; } } }
-      st.push({ n: n, x: x0, y: y0, w: x1-x0+1, h: y1-y0+1, cx: sx/n, cy: sy/n }); }
-    return { lab: lab, st: st }; }
-  function squelette(m, W, H){ // amincissement Zhang-Suen sur la liste des pixels allumés
-    var s = new Uint8Array(m), liste = []; for (var i = 0; i < W*H; i++) if (s[i]) liste.push(i);
-    function v(p, dx, dy){ var x = p % W + dx, y = ((p / W) | 0) + dy; return (x < 0 || y < 0 || x >= W || y >= H) ? 0 : s[y*W+x]; }
-    var change = true;
-    while (change){ change = false;
-      for (var pas = 0; pas < 2; pas++){ var del = [];
-        for (var k = 0; k < liste.length; k++){ var p = liste[k]; if (!s[p]) continue;
-          var P2 = v(p,0,-1), P3 = v(p,1,-1), P4 = v(p,1,0), P5 = v(p,1,1), P6 = v(p,0,1), P7 = v(p,-1,1), P8 = v(p,-1,0), P9 = v(p,-1,-1);
-          var B = P2+P3+P4+P5+P6+P7+P8+P9; if (B < 2 || B > 6) continue;
-          var A = (!P2&&P3)+(!P3&&P4)+(!P4&&P5)+(!P5&&P6)+(!P6&&P7)+(!P7&&P8)+(!P8&&P9)+(!P9&&P2); if (A !== 1) continue;
-          if (pas === 0 ? (P2&&P4&&P6) || (P4&&P6&&P8) : (P2&&P4&&P8) || (P2&&P6&&P8)) continue;
-          del.push(p); }
-        for (var d = 0; d < del.length; d++) s[del[d]] = 0; if (del.length) change = true; }
-      liste = liste.filter(function(p){ return s[p]; }); }
-    // marches d'escalier : un coin en L qui ne relie rien d'autre
-    for (var k2 = 0; k2 < liste.length; k2++){ var q = liste[k2]; if (!s[q]) continue;
-      var N = v(q,0,-1), E = v(q,1,0), S = v(q,0,1), O = v(q,-1,0), NE = v(q,1,-1), SE = v(q,1,1), SO = v(q,-1,1), NO = v(q,-1,-1);
-      if ((N&&E&&!S&&!O&&!SO) || (E&&S&&!N&&!O&&!NO) || (S&&O&&!N&&!E&&!NE) || (O&&N&&!S&&!E&&!SE)) s[q] = 0; }
-    return s; }
-  // ---------- courbes de Bézier (méthode Schneider, comme « Simplifier » d'Illustrator) ----------
-  function sub(a,b){ return [a[0]-b[0], a[1]-b[1]]; } function add(a,b){ return [a[0]+b[0], a[1]+b[1]]; } function mul(a,k){ return [a[0]*k, a[1]*k]; }
-  function dot(a,b){ return a[0]*b[0]+a[1]*b[1]; } function nrm(a){ return Math.hypot(a[0],a[1]); } function unit(a){ var n = nrm(a); return n > 1e-9 ? mul(a,1/n) : a; }
-  function bz(c,t){ var m = 1-t; return add(add(mul(c[0],m*m*m), mul(c[1],3*m*m*t)), add(mul(c[2],3*m*t*t), mul(c[3],t*t*t))); }
-  function bz1(c,t){ var m = 1-t; return add(add(mul(sub(c[1],c[0]),3*m*m), mul(sub(c[2],c[1]),6*m*t)), mul(sub(c[3],c[2]),3*t*t)); }
-  function bz2(c,t){ return add(mul(add(sub(c[2],mul(c[1],2)),c[0]),6*(1-t)), mul(add(sub(c[3],mul(c[2],2)),c[1]),6*t)); }
-  function corde(P){ var d = [0]; for (var i = 1; i < P.length; i++) d.push(d[i-1]+nrm(sub(P[i],P[i-1]))); var L = d[d.length-1]; return d.map(function(v){ return L > 0 ? v/L : v; }); }
-  function gen(P,u,t1,t2){ var C00=0,C01=0,C11=0,X0=0,X1=0, a = P[0], b = P[P.length-1];
-    for (var i = 0; i < P.length; i++){ var t = u[i], A1 = mul(t1,3*(1-t)*(1-t)*t), A2 = mul(t2,3*(1-t)*t*t); C00 += dot(A1,A1); C01 += dot(A1,A2); C11 += dot(A2,A2);
-      var tmp = sub(P[i], bz([a,a,b,b],t)); X0 += dot(A1,tmp); X1 += dot(A2,tmp); }
-    var det = C00*C11-C01*C01, a1 = 0, a2 = 0; if (Math.abs(det) > 1e-12){ a1 = (X0*C11-C01*X1)/det; a2 = (C00*X1-X0*C01)/det; }
-    var seg = nrm(sub(b,a)); if (a1 < 1e-6*seg || a2 < 1e-6*seg){ a1 = a2 = seg/3; }
-    return [a, add(a,mul(t1,a1)), add(b,mul(t2,a2)), b]; }
-  function erreur(c,P,u){ var m = 0, s = 0; for (var i = 0; i < P.length; i++){ var d = sub(bz(c,u[i]),P[i]), e = dot(d,d); if (e > m){ m = e; s = i; } } return [m,s]; }
-  function reparam(c,P,u){ return u.map(function(t,i){ var d = sub(bz(c,t),P[i]), p1 = bz1(c,t), num = dot(d,p1), den = dot(p1,p1)+dot(d,bz2(c,t)); var nu = den ? t-num/den : t; return Math.min(1, Math.max(0, isFinite(nu) ? nu : t)); }); }
-  function ajuste(P,t1,t2,e){
-    if (P.length === 2){ var d = nrm(sub(P[1],P[0]))/3; return [[P[0], add(P[0],mul(t1,d)), add(P[1],mul(t2,d)), P[1]]]; }
-    var u = corde(P), c = gen(P,u,t1,t2), r = erreur(c,P,u);
-    if (r[0] < e) return [c];
-    if (r[0] < e*4){ for (var k = 0; k < 20; k++){ u = reparam(c,P,u); c = gen(P,u,t1,t2); r = erreur(c,P,u); if (r[0] < e) return [c]; } }
-    var s = Math.max(1, Math.min(P.length-2, r[1])), tc = unit(sub(P[s-1],P[s+1]));
-    return ajuste(P.slice(0,s+1),t1,tc,e).concat(ajuste(P.slice(s),mul(tc,-1),t2,e)); }
-  function courbes(P, maxErr){ if (P.length < 2) return [];
-    var ferme = nrm(sub(P[0],P[P.length-1])) < 1.5, t1 = unit(sub(P[1],P[0])), t2 = unit(sub(P[P.length-2],P[P.length-1]));
-    if (ferme && P.length > 4){ t1 = unit(sub(P[1],P[P.length-2])); t2 = mul(t1,-1); }
-    return ajuste(P,t1,t2,maxErr*maxErr); }
-  // ---------- outils sur les traits ----------
-  function longueurs(e){ var d = [0]; for (var i = 1; i < e.length; i++) d.push(d[i-1]+nrm(sub(e[i],e[i-1]))); return d; }
-  function interp(d, e, s){ var out = [], j = 0; s.forEach(function(v){ while (j < d.length-2 && d[j+1] < v) j++; var t = d[j+1] > d[j] ? (v-d[j])/(d[j+1]-d[j]) : 0; t = Math.min(1, Math.max(0, t)); out.push(add(e[j], mul(sub(e[j+1],e[j]),t))); }); return out; }
-  function lisse(e, sig){ if (e.length < 5) return e;
-    var d = longueurs(e), L = d[d.length-1], m = Math.max(Math.floor(L/0.5),4), s = []; for (var i = 0; i < m; i++) s.push(L*i/(m-1));
-    var r = interp(d,e,s), n = (Math.floor(sig*2*3)|1), k = gaussK(n, sig*2), h = (n-1)/2, o = [];
-    for (var a = 0; a < r.length; a++){ var x = 0, y = 0; for (var b = -h; b <= h; b++){ var q = r[Math.min(r.length-1, Math.max(0, a+b))]; x += q[0]*k[b+h]; y += q[1]*k[b+h]; } o.push([x,y]); }
-    o[0] = r[0]; o[o.length-1] = r[r.length-1]; return o; }
-  function angles(r, w, ang){ var idx = [];
-    for (var i = w; i < r.length-w; i++){ var a = sub(r[i],r[i-w]), b = sub(r[i+w],r[i]), c = dot(a,b)/(nrm(a)*nrm(b)+1e-9); if (Math.acos(Math.min(1,Math.max(-1,c)))*180/Math.PI > ang) idx.push(i); }
-    var g = []; idx.forEach(function(i){ if (g.length && i-g[g.length-1][g[g.length-1].length-1] <= 2) g[g.length-1].push(i); else g.push([i]); });
-    return g.map(function(x){ return x[x.length>>1]; }); }
-  function dirBout(e, bout){ var seg, v; if (bout === 0){ seg = e.slice(0, Math.min(e.length,12)); v = sub(seg[0], seg[seg.length-1]); } else { seg = e.slice(-Math.min(e.length,12)); v = sub(seg[seg.length-1], seg[0]); } return unit(v); }
-  function tang(e, bout){ var pts = bout === 1 ? e : e.slice().reverse(), rev = pts.slice().reverse(), d = longueurs(rev), i = 0; while (i < d.length-1 && d[i] < 5) i++; i = Math.min(i, pts.length-1);
-    return [pts[pts.length-1], unit(sub(pts[pts.length-1], rev[i]))]; }
-
-  // ---------- décalque complet d'un croquis ----------
-  function decalquer(img){
-    var base = 1254, k0 = base / Math.max(img.naturalWidth, img.naturalHeight), w0 = Math.round(img.naturalWidth*k0), h0 = Math.round(img.naturalHeight*k0), S = 4, W = w0*S, H = h0*S;
-    var c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0,0,W,H); x.drawImage(img, 0, 0, W, H);
-    var px = x.getImageData(0,0,W,H).data, g = new Float32Array(W*H); for (var i = 0; i < W*H; i++) g[i] = 0.299*px[i*4]+0.587*px[i*4+1]+0.114*px[i*4+2];
-    g = flou(g, W, H, gaussK(7, 1.4));
-    var bg = fond(g, W, H), diff = new Float32Array(W*H); for (var j = 0; j < W*H; j++) diff[j] = Math.max(0, bg[j]-g[j]);
-    var t = otsu(diff, W*H) * 0.6, bw = new Uint8Array(W*H); for (var k = 0; k < W*H; k++) bw[k] = diff[k] > t ? 1 : 0;
-    bw = maxMin(maxMin(bw, W, H, 2, true), W, H, 2, false);
-    var cc = composantes(bw, W, H), points = [], traitsM = new Uint8Array(W*H), garde = [];
-    for (var id = 1; id < cc.st.length; id++){ var s = cc.st[id]; if (s.n < 150) continue;
-      if (s.n >= 0.45*s.w*s.h && Math.max(s.w,s.h) < 2.2*Math.min(s.w,s.h) && Math.max(s.w,s.h) <= 60) points.push([s.cx/S, s.cy/S, (s.w+s.h)/4/S]); else garde[id] = 1; }
-    for (var q = 0; q < W*H; q++) if (garde[cc.lab[q]]) traitsM[q] = 1;
-    var sk = squelette(traitsM, W, H);
-    // graphe des traits
-    var P = new Map(); for (var a = 0; a < W*H; a++) if (sk[a]) P.set(a, 0);
-    function nb(p){ var out = [], px0 = p % W, py0 = (p / W) | 0; for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++){ if (!dx && !dy) continue; var X = px0+dx, Y = py0+dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; var n = Y*W+X; if (P.has(n)) out.push(n); } return out; }
-    P.forEach(function(_, p){ P.set(p, nb(p).length); });
-    var jid = new Map(), ncl = 0;
-    P.forEach(function(dg, p){ if (dg < 3 || jid.has(p)) return; var pile = [p]; jid.set(p, ncl);
-      while (pile.length){ var cu = pile.pop(); nb(cu).forEach(function(qq){ if (P.get(qq) >= 3 && !jid.has(qq)){ jid.set(qq, ncl); pile.push(qq); } }); } ncl++; });
-    function noeud(p){ return jid.has(p) || P.get(p) === 1; }
-    var utilise = new Set(), aretes = [];
-    function cle(a1, b1){ return a1 < b1 ? a1+'_'+b1 : b1+'_'+a1; }
-    function marche(a1, b1){ var chemin = [a1, b1], prev = a1, cur = b1;
-      while (!noeud(cur)){ var dern = chemin.slice(-3); var nx = nb(cur).filter(function(qq){ return qq !== prev && dern.indexOf(qq) < 0; }); if (!nx.length) break;
-        nx.sort(function(m1, m2){ return (Math.abs((m1%W)-(cur%W))+Math.abs(((m1/W)|0)-((cur/W)|0))) - (Math.abs((m2%W)-(cur%W))+Math.abs(((m2/W)|0)-((cur/W)|0))); });
-        var qn = nx[0]; utilise.add(cle(cur, qn)); prev = cur; cur = qn; chemin.push(cur); }
-      return chemin; }
-    P.forEach(function(_, a1){ if (!noeud(a1)) return; nb(a1).forEach(function(b1){ if (jid.has(b1) && jid.has(a1) && jid.get(a1) === jid.get(b1)) return; var e = cle(a1, b1); if (utilise.has(e)) return; utilise.add(e); aretes.push(marche(a1, b1)); }); });
-    P.forEach(function(dg, p){ if (dg !== 2) return; var vs = nb(p); if (vs.some(function(qq){ return utilise.has(cle(p, qq)); })) return; var qq = vs[0]; utilise.add(cle(p, qq)); var pa = marche(p, qq); if (pa.length > 10) aretes.push(pa); });
-    var E = [], EJ = [];
-    aretes.forEach(function(e){ if (e.length < 2) return; var pts = e.map(function(p){ return [(p % W)/S, ((p / W) | 0)/S]; }), L = longueurs(pts); L = L[L.length-1];
-      var ja = jid.has(e[0]) ? jid.get(e[0]) : null, jb = jid.has(e[e.length-1]) ? jid.get(e[e.length-1]) : null;
-      if (((ja !== null) !== (jb !== null)) && L < 9) return; if (L < 4) return; E.push(pts); EJ.push([ja, jb]); });
-    function coupe(e){ var d = longueurs(e), i = 0; while (i < d.length && d[i] < 2) i++; return e.slice(Math.min(i, e.length-2)); }
-    E = E.map(function(e, i){ if (EJ[i][0] !== null && e.length > 6) e = coupe(e); if (EJ[i][1] !== null && e.length > 6) e = coupe(e.slice().reverse()).reverse(); return e; });
-    var vivant = E.map(function(){ return true; }), change = true;
-    while (change){ change = false; var par = new Map();
-      E.forEach(function(e, i){ if (!vivant[i]) return; if (EJ[i][0] !== null){ if (!par.has(EJ[i][0])) par.set(EJ[i][0], []); par.get(EJ[i][0]).push([i,0]); } if (EJ[i][1] !== null){ if (!par.has(EJ[i][1])) par.set(EJ[i][1], []); par.get(EJ[i][1]).push([i,1]); } });
-      var it = par.values(), nxt;
-      while (!(nxt = it.next()).done){ var Lx = nxt.value, best = null;
-        for (var u1 = 0; u1 < Lx.length; u1++) for (var u2 = u1+1; u2 < Lx.length; u2++){ var A1 = Lx[u1], A2 = Lx[u2]; if (A1[0] === A2[0]) continue; var cs = dot(dirBout(E[A1[0]],A1[1]), dirBout(E[A2[0]],A2[1])); if (cs < -0.6 && (!best || cs < best[0])) best = [cs, A1, A2]; }
-        if (best){ var i1 = best[1][0], s1 = best[1][1], i2 = best[2][0], s2 = best[2][1];
-          var e1 = s1 === 1 ? E[i1] : E[i1].slice().reverse(), e2 = s2 === 0 ? E[i2] : E[i2].slice().reverse();
-          var b1 = s1 === 1 ? EJ[i1] : EJ[i1].slice().reverse(), b2 = s2 === 0 ? EJ[i2] : EJ[i2].slice().reverse();
-          E[i1] = e1.concat(e2); EJ[i1] = [b1[0], b2[1]]; vivant[i2] = false; change = true; break; } } }
-    var bouts = new Map();
-    E.forEach(function(e, i){ if (!vivant[i]) return; [0,1].forEach(function(sd){ var jj = EJ[i][sd]; if (jj === null) return; if (!bouts.has(jj)) bouts.set(jj, []); bouts.get(jj).push([i, sd]); }); });
-    var ext = new Map();
-    bouts.forEach(function(Lx){ if (Lx.length !== 2) return; var T1 = tang(E[Lx[0][0]], Lx[0][1]), T2 = tang(E[Lx[1][0]], Lx[1][1]);
-      var d1 = T1[1], d2 = T2[1], det = d1[0]*(-d2[1]) - (-d2[0])*d1[1]; if (Math.abs(det) < 1e-6) return;
-      var r = sub(T2[0], T1[0]), ta = (r[0]*(-d2[1]) - (-d2[0])*r[1]) / det, tb = (d1[0]*r[1] - r[0]*d1[1]) / det;
-      if (ta >= 0 && ta <= 9 && tb >= 0 && tb <= 9){ var X = add(T1[0], mul(d1, ta)); ext.set(Lx[0].join(','), X); ext.set(Lx[1].join(','), X); } });
-    var traits = [];
-    E.forEach(function(e, i){ if (!vivant[i]) return; if (ext.has(i+',0')) e = [ext.get(i+',0')].concat(e); if (ext.has(i+',1')) e = e.concat([ext.get(i+',1')]);
-      var r = lisse(e, 0.6), cs = angles(r, 8, 55), morceaux = [], a2 = 0;
-      cs.concat([r.length-1]).forEach(function(cc2){ if (cc2-a2 >= 3){ morceaux.push(r.slice(a2, cc2+1)); a2 = cc2; } });
-      var d = '', bx = [1e9,1e9,-1e9,-1e9];
-      morceaux.forEach(function(pc, kk){ pc = lisse(pc, 2.2); var ech = pc.length > 12 ? pc.filter(function(_, ii){ return ii % 3 === 0 || ii === pc.length-1; }) : pc;
-        var cv = courbes(ech, 0.9); if (!cv.length) return;
-        if (!d) d += 'M' + cv[0][0][0].toFixed(2) + ',' + cv[0][0][1].toFixed(2);
-        cv.forEach(function(cb){ d += 'C' + [cb[1],cb[2],cb[3]].map(function(pt){ return pt[0].toFixed(2)+','+pt[1].toFixed(2); }).join(' ');
-          cb.forEach(function(pt){ bx[0] = Math.min(bx[0], pt[0]); bx[1] = Math.min(bx[1], pt[1]); bx[2] = Math.max(bx[2], pt[0]); bx[3] = Math.max(bx[3], pt[1]); }); }); });
-      if (d) traits.push({ d: d, b: bx }); });
-    points.forEach(function(p){ traits.push({ point: [p[0], p[1], Math.max(p[2], 2.2)], b: [p[0]-p[2], p[1]-p[2], p[0]+p[2], p[1]+p[2]] }); });
-    return { traits: traits, taille: [w0, h0] };
-  }
-  // ---------- regrouper les traits en motifs (un cœur + ses points = un motif) ----------
-  function motifs(res){
-    var T = res.traits, m = Math.max(res.taille[0], res.taille[1]) * 0.015, pere = T.map(function(_, i){ return i; });
-    function f(i){ while (pere[i] !== i){ pere[i] = pere[pere[i]]; i = pere[i]; } return i; }
-    for (var i = 0; i < T.length; i++) for (var j = i+1; j < T.length; j++){ var a = T[i].b, b = T[j].b;
-      if (a[0]-m <= b[2] && b[0]-m <= a[2] && a[1]-m <= b[3] && b[1]-m <= a[3]) pere[f(i)] = f(j); }
-    var gr = new Map(); T.forEach(function(t, i){ var r = f(i); if (!gr.has(r)) gr.set(r, []); gr.get(r).push(t); });
-    var liste = []; gr.forEach(function(ts){ var b = [1e9,1e9,-1e9,-1e9]; ts.forEach(function(t){ b = [Math.min(b[0],t.b[0]), Math.min(b[1],t.b[1]), Math.max(b[2],t.b[2]), Math.max(b[3],t.b[3])]; }); liste.push({ traits: ts, b: b, t: Math.max(b[2]-b[0], b[3]-b[1]) }); });
-    var tri = liste.map(function(x){ return x.t; }).sort(function(a, b){ return a-b; }), grand = tri[tri.length-1] || 1;
-    var gros = liste.filter(function(x){ return x.t >= grand * 0.35; }), petits = liste.filter(function(x){ return x.t < grand * 0.35; });
-    petits.forEach(function(p){ var cx = (p.b[0]+p.b[2])/2, cy = (p.b[1]+p.b[3])/2, best = null, bd = 1e9;
-      gros.forEach(function(g){ var dx = Math.max(g.b[0]-cx, 0, cx-g.b[2]), dy = Math.max(g.b[1]-cy, 0, cy-g.b[3]), d = Math.hypot(dx, dy); if (d < bd){ bd = d; best = g; } });
-      if (best && bd < grand * 0.25){ best.traits = best.traits.concat(p.traits); best.b = [Math.min(best.b[0],p.b[0]), Math.min(best.b[1],p.b[1]), Math.max(best.b[2],p.b[2]), Math.max(best.b[3],p.b[3])]; } });
-    gros.sort(function(a, b){ var la = Math.round(a.b[1] / grand), lb = Math.round(b.b[1] / grand); return la-lb || a.b[0]-b.b[0]; });
-    return gros;
-  }
-  // ---------- disposition sur l'anneau ----------
-  var ANGLES = [-90,20,95,-25,-105,160,75,-30,95,15,-70,130];
-  function bande(mot, L, H, graine){
-    var pas0 = H >= 6 ? 1.4 : 1.53, n = Math.max(1, Math.round(L / (H * pas0))), pas = L / n, out = [], g = graine || 0;
-    var ordre = mot.map(function(_, i){ return i; }); for (var s = 0; s < g; s++) ordre.push(ordre.shift());
-    if (g) for (var i2 = ordre.length-1; i2 > 0; i2--){ var j2 = (i2 * 7 + g * 13) % (i2+1), tmp = ordre[i2]; ordre[i2] = ordre[j2]; ordre[j2] = tmp; }
-    for (var i = 0; i < n; i++){ var mo = mot[ordre[i % ordre.length]], b = mo.b, cx = (b[0]+b[2])/2, cy = (b[1]+b[3])/2, k = (H * 1.08) / mo.t;
-      var a = ANGLES[(i + g*3) % ANGLES.length], dy = (i % 2 ? -1 : 1) * H * 0.035, X = pas*(i+0.5), Y = H/2 + dy;
-      var corps = mo.traits.map(function(t){ return t.point ? '<circle cx="'+t.point[0].toFixed(2)+'" cy="'+t.point[1].toFixed(2)+'" r="'+t.point[2].toFixed(2)+'" fill="#000" stroke="none"/>' : '<path d="'+t.d+'"/>'; }).join('');
-      out.push('<g transform="translate('+X.toFixed(3)+','+Y.toFixed(3)+') rotate('+a+') scale('+k.toFixed(5)+') translate('+(-cx).toFixed(2)+','+(-cy).toFixed(2)+')" stroke-width="'+(0.11/k).toFixed(3)+'">'+corps+'</g>'); }
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="'+L+'mm" height="'+H+'mm" viewBox="0 0 '+L+' '+H+'"><defs><clipPath id="bande"><rect width="'+L+'" height="'+H+'"/></clipPath></defs>'
-      + '<g clip-path="url(#bande)" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">'+out.join('')+'</g>'
-      + '<rect width="'+L+'" height="'+H+'" fill="none" stroke="#e00" stroke-width="0.05"/></svg>';
-  }
-  return { decalquer: decalquer, motifs: motifs, bande: bande };
+/* déplacer et agrandir à la main (souris ou doigt) */
+(function(){
+  var prise = null;
+  document.addEventListener('pointerdown', function(ev){
+    var L = document.getElementById('tb-liege'); if (!L || !L.contains(ev.target)) return;
+    if (ev.target.closest('button,a,[contenteditable="true"]')) return;
+    var poignee = ev.target.classList.contains('tb-taille'), el = ev.target.closest('.tb-el'); if (!el) return;
+    var e = tbTrouve(el.dataset.id); if (!e) return;
+    // on passe l'élément au-dessus des autres
+    var p = pcPiece(); p.tableau.splice(p.tableau.indexOf(e), 1); p.tableau.push(e); el.style.zIndex = p.tableau.length + 1;
+    prise = { e: e, el: el, poignee: poignee, x0: ev.clientX, y0: ev.clientY, ex: e.x, ey: e.y, ew: e.w };
+    el.setPointerCapture && el.setPointerCapture(ev.pointerId); ev.preventDefault();
+  });
+  document.addEventListener('pointermove', function(ev){
+    if (!prise) return; var dx = ev.clientX - prise.x0, dy = ev.clientY - prise.y0, L = document.getElementById('tb-liege');
+    if (prise.poignee) { prise.e.w = Math.max(90, Math.min(900, prise.ew + dx)); prise.el.style.width = prise.e.w + 'px'; }
+    else { prise.e.x = Math.round(Math.max(-40, Math.min(L.clientWidth - 40, prise.ex + dx))); prise.e.y = Math.round(Math.max(-20, Math.min(L.clientHeight - 30, prise.ey + dy))); prise.el.style.left = prise.e.x + 'px'; prise.el.style.top = prise.e.y + 'px'; }
+  });
+  document.addEventListener('pointerup', function(){ if (prise) { prise = null; mbPlusTard(); } });
+  // glisser des fichiers depuis l'ordinateur + coller
+  document.addEventListener('dragover', function(ev){ var L = document.getElementById('tb-liege'); if (PC.i >= 0 && L && L.contains(ev.target)) { ev.preventDefault(); L.classList.add('survol'); } });
+  document.addEventListener('dragleave', function(ev){ var L = document.getElementById('tb-liege'); if (L && ev.target === L) L.classList.remove('survol'); });
+  document.addEventListener('drop', function(ev){ var L = document.getElementById('tb-liege'); if (PC.i < 0 || !L || !L.contains(ev.target)) return; ev.preventDefault(); ev.stopPropagation(); L.classList.remove('survol'); tbAjouter(ev.dataTransfer.files); }, true);
+  document.addEventListener('paste', function(ev){ if (PC.i < 0 || (document.activeElement && document.activeElement.isContentEditable)) return; var f = Array.prototype.map.call(ev.clipboardData.items || [], function(it){ return it.getAsFile(); }).filter(Boolean); if (f.length) { ev.preventDefault(); ev.stopImmediatePropagation(); tbAjouter(f); } }, true);
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && PC.i >= 0) { e.stopImmediatePropagation(); pcFermer(); } }, true);
 })();
-
-/* croquis du motif + dessin à plat fait par l'adjoint */
-function pcRendreCroquis(){
-  var p = pcPiece(), el = document.getElementById('pc-croquis');
-  el.innerHTML = p.croquis
-    ? '<img src="'+p.croquis+'" style="height:90px;border-radius:8px;border:1px solid #eee;cursor:zoom-in" onclick="mbLoupe(\''+p.croquis+'\')"><div><button class="outline" style="font-size:.72rem;margin-top:3px" onclick="document.getElementById(\'pc-f-croquis\').click()">Changer le croquis</button></div>'
-    : '<div class="pc-zone" style="width:170px" onclick="document.getElementById(\'pc-f-croquis\').click()">🖍️ Croquis / inspiration du motif</div>';
-}
-async function pcCroquis(f){ var p = pcPiece(); if (!p || !f) return; try { p.croquis = await pcEnvoyer(await mbReduire(f)); mbPlusTard(); } catch(e) { alert('Le croquis n\'a pas pu être envoyé.'); } pcRendreCroquis(); }
-var PC_MOTIFS = {};
-async function pcFaireDessin(autre){
-  var p = pcPiece(), at = document.getElementById('pc-dessin-attente');
-  if (!p.croquis && !p.gravure && !p.notes) { at.textContent = ' ⚠️ ajoute un croquis du motif ou décris la gravure'; return; }
-  if (!autre && p.dessin && p.dessin.url && !confirm('Remplacer le dessin à plat actuel ?')) return;
-  try {
-    var j;
-    if (p.croquis) {
-      // méthode Claude : on décalque les vrais motifs du croquis en belles courbes, puis on les dispose sur l'anneau
-      var H = pcHauteur(p.format), t = parseFloat(String(p.taille || '58').replace(',', '.')) || 58, L = Math.round(t * (H >= 7 ? 69.1/58 : 67/58) * 10) / 10;
-      var mot = PC_MOTIFS[p.croquis];
-      if (!mot) {
-        at.textContent = ' ⏳ je décalque les motifs de ton croquis… (10 à 30 s)';
-        await new Promise(function(ok){ setTimeout(ok, 50); });
-        var im = await pcImgCharge(p.croquis); if (!im) throw new Error('croquis illisible');
-        mot = PC_MOTIFS[p.croquis] = PCT.motifs(PCT.decalquer(im));
-        if (!mot.length) throw new Error('aucun motif trouvé sur le croquis (il faut un dessin au trait foncé sur fond clair)');
-      }
-      p.graine = autre ? (p.graine || 0) + 1 : (p.graine || 0);
-      j = { svg: PCT.bande(mot, L, H, p.graine), longueur: L, hauteur: H, remarque: mot.length + ' motif' + (mot.length > 1 ? 's' : '') + ' repris de ton croquis' };
-    } else {
-      at.textContent = ' ⏳ je dessine l\'anneau à plat… (1 à 3 min)';
-      var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dessin', piece: p }) });
-      j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
-      j.svg = pcAplatirSvg(j.svg);
-    }
-    at.textContent = ' ⏳ j\'enregistre le dessin…';
-    var nom = 'dessin a plat - ' + (p.nom || 'piece') + ' ' + (p.format || '') + ' T' + (p.taille || '58');
-    var svgBlob = new Blob([j.svg], { type: 'image/svg+xml' });
-    var pxmm = 40, W = Math.round(j.longueur * pxmm), Hh = Math.round(j.hauteur * pxmm);
-    var png = await new Promise(function(ok, ko){ var u = URL.createObjectURL(svgBlob), im = new Image();
-      im.onload = function(){ var c = document.createElement('canvas'); c.width = W; c.height = Hh; var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,W,Hh); x.drawImage(im, 0, 0, W, Hh); URL.revokeObjectURL(u); c.toBlob(ok, 'image/png'); };
-      im.onerror = function(){ ko(new Error('dessin illisible')); }; im.src = u; });
-    var urlPng = await pcEnvoyer(new File([png], nom + '.png', { type: 'image/png' }));
-    var urlSvg = await pcEnvoyer(new File([j.svg], nom + '.svg', { type: 'application/octet-stream' }));
-    p.dessin = { url: urlPng, w: W, h: Hh, svg: urlSvg, mm: [j.longueur, j.hauteur] };
-    p.fichiers = (p.fichiers || []).filter(function(f){ return !/ \(pour Illustrator\)$/.test(f.name || ''); }); p.fichiers.push({ url: urlSvg, name: nom + '.svg (pour Illustrator)' });
-    if (p.plan) p.plan = null;
-    mbPlusTard(); pcRendreTout();
-    document.getElementById('pc-dessin-attente').textContent = ' ✓ ' + j.longueur + ' × ' + j.hauteur + ' mm' + (j.remarque ? ' — ' + j.remarque : '');
-  } catch(e) { at.textContent = ' ⚠️ ' + e.message; }
-}
-
-/* pierres */
-function pcRendrePierres(){
-  var p = pcPiece(), h = '';
-  (p.pierres||[]).forEach(function(g, i){
-    h += '<div class="pc-pierre"><input type="number" min="0" value="'+(g.n||0)+'" oninput="pcPierre('+i+',\'n\',+this.value)"> ×'
-      + '<input list="pc-l-sortes" value="'+pcEsc(g.type||'diamant')+'" style="width:170px" oninput="pcPierre('+i+',\'type\',this.value)">'
-      + '<select onchange="pcPierre('+i+',\'taille\',this.value)">'+PC_TAILLES.map(function(t){ return '<option'+(String(g.taille)===t?' selected':'')+'>'+t+'</option>'; }).join('')+'</select> mm'
-      + '<button class="outline" style="padding:2px 8px" onclick="pcRetirerPierre('+i+')">✕</button></div>';
-  });
-  var tot = (p.pierres||[]).reduce(function(s,g){ return s + (+g.n||0); }, 0);
-  h += '<datalist id="pc-l-sortes">'+PC_SORTES.map(function(s){return '<option>'+s+'</option>';}).join('')+'</datalist>';
-  if (tot) h += '<div style="font-size:.78rem;color:var(--gris)">Total : '+tot+' pierre'+(tot>1?'s':'')+'</div>';
-  document.getElementById('pc-pierres').innerHTML = h;
-}
-function pcAjouterPierre(){ var p = pcPiece(); p.pierres = p.pierres || []; p.pierres.push({ n: 1, type: 'diamant', taille: '1' }); mbPlusTard(); pcRendrePierres(); pcRendreEtapes(); }
-function pcPierre(i, k, v){ pcPiece().pierres[i][k] = v; mbPlusTard(); if (k !== 'type') pcRendrePierres(); pcRendreEtapes(); }
-function pcRetirerPierre(i){ pcPiece().pierres.splice(i,1); mbPlusTard(); pcRendrePierres(); pcRendreEtapes(); }
-
-/* plan de sertissage */
-function pcCouleur(t){ t = String(t||'').toLowerCase();
-  if (t.indexOf('noir')>=0) return '#111'; if (t.indexOf('brun')>=0) return '#8a5a2b'; if (t.indexOf('améthyste')>=0||t.indexOf('amethyst')>=0||t.indexOf('mauve')>=0) return '#8e5bd6';
-  if (t.indexOf('rubis')>=0) return '#d0213f'; if (t.indexOf('rose')>=0) return '#f27fb0'; if (t.indexOf('clair')>=0||t.indexOf('topaze')>=0) return '#7cc7ef';
-  if (t.indexOf('bleu')>=0) return '#2f5fd0'; if (t.indexOf('jaune')>=0) return '#f2cc3a'; if (t.indexOf('orange')>=0) return '#f08a2b'; if (t.indexOf('tsavorite')>=0||t.indexOf('vert')>=0) return '#2fae5b';
-  return '#ffffff'; }
-async function pcFairePlan(){
-  var p = pcPiece(); var at = document.getElementById('pc-plan-attente');
-  if (!p.dessin || !p.dessin.url) { at.textContent = '⚠️ ajoute d\'abord le dessin à plat'; return; }
-  if (!(p.pierres||[]).some(function(g){return +g.n>0;})) { at.textContent = '⚠️ indique d\'abord les pierres'; return; }
-  at.textContent = '⏳ l\'adjoint regarde le dessin et place les pierres… (30 s à 1 min)';
-  try {
-    var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'plan', piece: p }) });
-    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
-    p.plan = { positions: j.positions, remarque: j.remarque, le: new Date().toISOString(), url: '' };
-    at.textContent = '✓ plan prêt — tu peux déplacer chaque pierre à la souris';
-    mbPlusTard(); pcRendrePlan(); pcRendreEtapes();
-  } catch(e) { at.textContent = '⚠️ ' + e.message; }
-}
-function pcPlanSvg(p, pourImage){
-  var d = p.dessin || {}, w = d.w || 2000, h = d.h || 200, H = pcHauteur(p.format), pos = (p.plan&&p.plan.positions)||[];
-  var s = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 '+w+' '+h+'" id="pc-svg">';
-  s += '<rect width="'+w+'" height="'+h+'" fill="#fff"/><image href="'+d.url+'" xlink:href="'+d.url+'" width="'+w+'" height="'+h+'" opacity="0.85"/>';
-  pos.forEach(function(q, k){
-    var r = Math.max(2, (parseFloat(q.taille)||1) / H * h / 2), c = pcCouleur(q.type);
-    s += '<g><circle class="pz" data-k="'+k+'" cx="'+(q.x*w).toFixed(1)+'" cy="'+(q.y*h).toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+c+'" stroke="#333" stroke-width="'+(r*0.12).toFixed(2)+'"/>'
-      + '<text x="'+(q.x*w).toFixed(1)+'" y="'+(q.y*h - r*1.35).toFixed(1)+'" font-size="'+(r*0.95).toFixed(1)+'" text-anchor="middle" font-family="Arial" fill="#c00" pointer-events="none">'+q.n+'</text></g>';
-  });
-  return s + '</svg>';
-}
-function pcRendrePlan(){
-  var p = pcPiece(), el = document.getElementById('pc-plan'); if (!p) return;
-  var pos = (p.plan&&p.plan.positions)||[];
-  if (!pos.length) { el.innerHTML = '<span style="font-size:.82rem;color:var(--gris)">Pas encore de plan. Ajoute le dessin et les pierres, puis clique sur « Faire le plan ».</span>'; return; }
-  var groupes = {}; pos.forEach(function(q){ var k = q.type+' '+q.taille+' mm'; groupes[k] = groupes[k] || { n: 0, c: pcCouleur(q.type) }; groupes[k].n++; });
-  el.innerHTML = '<div class="pc-plan">'+pcPlanSvg(p)+'</div>'
-    + '<div class="pc-leg">'+Object.keys(groupes).map(function(k){ return '<span><i style="background:'+groupes[k].c+'"></i>'+groupes[k].n+' × '+pcEsc(k)+'</span>'; }).join('')+'<span style="color:var(--gris)">· total '+pos.length+' pierres · anneau '+pcHauteur(p.format)+' mm de haut</span></div>'
-    + (p.plan.remarque ? '<div style="font-size:.78rem;color:#8a7552;margin-top:4px">💬 '+pcEsc(p.plan.remarque)+'</div>' : '')
-    + '<div style="margin-top:8px"><button class="outline" onclick="pcImagePlan(true)">⬇ Télécharger l\'image du plan</button> <button class="outline" onclick="pcImagePlan(false)">💾 Joindre l\'image du plan à la pièce</button>'
-    + (p.plan.url ? ' <a href="'+p.plan.url+'" target="_blank" style="font-size:.8rem">image enregistrée ↗</a>' : '') + '</div>';
-  // déplacer une pierre à la souris
-  var svg = document.getElementById('pc-svg'), prise = null;
-  svg.addEventListener('pointerdown', function(e){ if (e.target.classList && e.target.classList.contains('pz')) { prise = e.target; svg.setPointerCapture(e.pointerId); } });
-  svg.addEventListener('pointermove', function(e){ if (!prise) return; var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var l = pt.matrixTransform(svg.getScreenCTM().inverse());
-    prise.setAttribute('cx', l.x); prise.setAttribute('cy', l.y); var t = prise.nextSibling; t.setAttribute('x', l.x); t.setAttribute('y', l.y - prise.getAttribute('r')*1.35); });
-  svg.addEventListener('pointerup', function(){ if (!prise) return; var k = +prise.dataset.k, d = p.dessin; p.plan.positions[k].x = +prise.getAttribute('cx') / (d.w||2000); p.plan.positions[k].y = +prise.getAttribute('cy') / (d.h||200); p.plan.url = ''; prise = null; mbPlusTard(); });
-}
-async function pcImagePlan(telecharger){
-  var p = pcPiece(), bl = await pcPlanBlob(p, true);
-  var nom = 'plan de sertissage - ' + (p.nom||'piece') + ' ' + (p.format||'') + '.png';
-  if (telecharger) { var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nom; a.click(); return; }
-  try { p.plan.url = await pcEnvoyer(new File([bl], nom, { type: 'image/png' })); mbPlusTard(); pcRendrePlan(); } catch(e) { alert('Pas pu enregistrer l\'image du plan.'); }
-}
-async function pcPlanBlob(p, avertir){
-  var d = p.dessin, W = Math.max(2400, d.w||2400), k = W / (d.w||2400), Hh = Math.round((d.h||200)*k), pos = p.plan.positions, H = pcHauteur(p.format);
-  var marge = 120, legende = 60 + 34 * 8;
-  var c = document.createElement('canvas'); c.width = W + marge*2; c.height = Hh + marge*2 + legende; var x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height);
-  try {
-    var im = await new Promise(function(ok, ko){ var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function(){ ok(i); }; i.onerror = ko; i.src = d.url + (d.url.indexOf('?')>=0?'&':'?') + 'cors=1'; });
-    x.globalAlpha = 0.85; x.drawImage(im, marge, marge, W, Hh); x.globalAlpha = 1;
-  } catch(e) { if (avertir) alert('Le dessin ne se laisse pas copier dans l\'image — le plan sera sans le dessin.'); }
-  x.strokeStyle = '#999'; x.strokeRect(marge, marge, W, Hh);
-  x.font = 'bold 40px Arial'; x.fillStyle = '#111'; x.fillText((p.nom||'Pièce') + ' — ' + (p.format||'') + ' · plan de sertissage', marge, 70);
-  pos.forEach(function(q){ var r = Math.max(3, (parseFloat(q.taille)||1)/H*Hh/2), cx = marge + q.x*W, cy = marge + q.y*Hh;
-    x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = pcCouleur(q.type); x.fill(); x.lineWidth = Math.max(1.5, r*0.12); x.strokeStyle = '#333'; x.stroke();
-    x.fillStyle = '#c00'; x.font = 'bold ' + Math.max(16, r*0.95) + 'px Arial'; x.textAlign = 'center'; x.fillText(q.n, cx, cy - r*1.35); x.textAlign = 'left'; });
-  var g = {}; pos.forEach(function(q){ var t = q.type+' '+q.taille+' mm'; g[t] = g[t] || { n: 0, c: pcCouleur(q.type) }; g[t].n++; });
-  var y = marge*2 + Hh; x.font = '30px Arial';
-  Object.keys(g).forEach(function(t){ x.beginPath(); x.arc(marge+14, y-10, 13, 0, 7); x.fillStyle = g[t].c; x.fill(); x.strokeStyle = '#333'; x.stroke(); x.fillStyle = '#111'; x.fillText(g[t].n + ' × ' + t, marge+40, y); y += 40; });
-  x.fillText('Total : ' + pos.length + ' pierres · hauteur ' + H + ' mm · taille ' + (p.taille||'58'), marge, y + 10);
-  return await new Promise(function(ok){ c.toBlob(ok, 'image/png'); });
-}
-
-/* fiche fournisseur FR + EN */
-async function pcFaireFiche(){
-  var p = pcPiece(), at = document.getElementById('pc-fiche-attente');
-  at.textContent = '⏳ l\'adjoint rédige la fiche en français et en anglais… (20 à 40 s)';
-  try {
-    var b = MB.ouvert;
-    var r = await fetch('/api/r-and-d/moodboards/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'fiche', piece: p, board: { titre: b.titre, theme: b.theme, sortie: b.sortie, annee: b.annee } }) });
-    var j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
-    p.fiche = j.fiche; p.fiche.le = new Date().toISOString(); at.textContent = '✓ fiche prête';
-    mbPlusTard(); pcRendreFiche(); pcRendreEtapes();
-  } catch(e) { at.textContent = '⚠️ ' + e.message; }
-}
-function pcFicheHtml(p, L){
-  var f = (p.fiche||{})[L]; if (!f) return '';
-  var pos = (p.plan&&p.plan.positions)||[], g = {}; pos.forEach(function(q){ var t = q.type+' '+q.taille+' mm'; g[t] = (g[t]||0)+1; });
-  var T = L === 'fr' ? { car:'Caractéristiques', pierres:'Pierres', plan:'Plan de sertissage', dessin:'Dessin à plat', instr:'Instructions de fabrication', ctrl:'Contrôle qualité', conf:'À confirmer', fich:'Fichiers' } : { car:'Specifications', pierres:'Stones', plan:'Stone setting plan', dessin:'Flat drawing', instr:'Manufacturing instructions', ctrl:'Quality control', conf:'To be confirmed', fich:'Files' };
-  var h = '<h2 style="margin:0 0 4px">'+pcEsc(f.titre||p.nom)+'</h2><p>'+pcEsc(f.resume||'')+'</p>';
-  h += '<h4>'+T.car+'</h4><table>'+(f.caracteristiques||[]).map(function(r){ return '<tr><td>'+pcEsc(r[0])+'</td><td>'+pcEsc(r[1])+'</td></tr>'; }).join('')+'</table>';
-  if (Object.keys(g).length) h += '<h4>'+T.pierres+'</h4><table>'+Object.keys(g).map(function(t){ return '<tr><td>'+g[t]+' ×</td><td>'+pcEsc(t)+'</td></tr>'; }).join('')+'</table>';
-  if (p.dessin && p.dessin.url) h += '<h4>'+(pos.length?T.plan:T.dessin)+'</h4>'+(pos.length ? '<div style="border:1px solid #ddd">'+pcPlanSvg(p).replace(' id="pc-svg"','')+'</div>' : '<img src="'+p.dessin.url+'" style="max-width:100%">');
-  if ((f.instructions||[]).length) h += '<h4>'+T.instr+'</h4><ol>'+f.instructions.map(function(x){return '<li>'+pcEsc(x)+'</li>';}).join('')+'</ol>';
-  if ((f.controle||[]).length) h += '<h4>'+T.ctrl+'</h4><ul>'+f.controle.map(function(x){return '<li>'+pcEsc(x)+'</li>';}).join('')+'</ul>';
-  if ((f.a_confirmer||[]).length) h += '<h4 style="color:#b25">'+T.conf+'</h4><ul>'+f.a_confirmer.map(function(x){return '<li>'+pcEsc(x)+'</li>';}).join('')+'</ul>';
-  if ((p.fichiers||[]).length) h += '<h4>'+T.fich+'</h4>'+p.fichiers.map(function(x){ return '<div>📄 <a href="'+x.url+'">'+pcEsc(x.name||'')+'</a></div>'; }).join('');
-  return h;
-}
-function pcRendreFiche(){
-  var p = pcPiece(), el = document.getElementById('pc-fiche');
-  if (!p.fiche || !p.fiche.fr) { el.innerHTML = '<span style="font-size:.82rem;color:var(--gris)">Pas encore de fiche. Elle reprend tout ce qui est rempli ici (et le plan s\'il existe).</span>'; return; }
-  el.innerHTML = '<div class="pc-onglets" style="margin-bottom:8px"><button class="'+(PC.langue==='fr'?'':'outline')+'" onclick="PC.langue=\'fr\';pcRendreFiche()">Français</button><button class="'+(PC.langue==='en'?'':'outline')+'" onclick="PC.langue=\'en\';pcRendreFiche()">English</button><button class="outline" onclick="pcPdfFiche()">⬇ Fiche en PDF (FR + EN)</button><button onclick="pcDossier()">📦 Dossier fournisseur complet</button></div><div class="pc-fiche">'+pcFicheHtml(p, PC.langue)+'</div>';
-}
-function pcImprimerFiche(){
-  var p = pcPiece(), w = window.open('', '_blank'); if (!w) { alert('Autorise l\'ouverture de fenêtre pour imprimer.'); return; }
-  var css = 'body{font-family:Poppins,Arial,sans-serif;font-size:12px;color:#222;margin:24px}h2{font-family:"Playfair Display",Georgia,serif}h4{margin:14px 0 4px;text-transform:uppercase;font-size:11px;letter-spacing:.8px;color:#8a7552}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top}td:first-child{color:#666;width:38%}.page{page-break-after:always}.tete{display:flex;justify-content:space-between;font-size:10px;color:#999;margin-bottom:10px}svg{width:100%;height:auto}';
-  var tete = function(L){ return '<div class="tete"><span>Mood Collection · Orbe, Suisse</span><span>'+(L==='fr'?'Fiche fournisseur':'Supplier sheet')+' · '+new Date().toLocaleDateString('fr-CH')+'</span></div>'; };
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+pcEsc(p.nom||'fiche')+'</title><style>'+css+'</style></head><body><div class="page">'+tete('fr')+pcFicheHtml(p,'fr')+'</div><div>'+tete('en')+pcFicheHtml(p,'en')+'</div><script>setTimeout(function(){print()},700)<\/script></body></html>');
-  w.document.close();
-}
-/* ===== Fiche fournisseur en planche (modèle « Zena & Lyra ») + dossier fournisseur complet ===== */
-var PC_LIBS = {};
-function pcLib(url){ if (!PC_LIBS[url]) PC_LIBS[url] = new Promise(function(ok, ko){ var sc = document.createElement('script'); sc.src = url; sc.onload = ok; sc.onerror = function(){ ko(new Error('outil non chargé')); }; document.head.appendChild(sc); }); return PC_LIBS[url]; }
-function pcImgCharge(url){ return new Promise(function(ok){ if (!url) return ok(null); var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function(){ ok(i); }; i.onerror = function(){ ok(null); }; i.src = url; }); }
-function pcCaser(x, im, X, Y, W, H, aligne){
-  var k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
-  var dx = aligne === 'gauche' ? X : X + (W - w) / 2;
-  var dy = aligne === 'gauche' ? Y : Y + (H - h) / 2;
-  x.drawImage(im, dx, dy, w, h); return { x: dx, y: dy, w: w, h: h };
-}
-function pcLignes(x, texte, maxW){
-  var out = []; String(texte||'').split('\n').forEach(function(par){ var mots = par.split(/\s+/), l = '';
-    mots.forEach(function(m){ var t = l ? l + ' ' + m : m; if (x.measureText(t).width > maxW && l) { out.push(l); l = m; } else l = t; }); out.push(l); });
-  return out;
-}
-var PC_W = 2480, PC_H = 1754; // A4 en largeur, ~210 points par pouce
-async function pcPlanche(p, L){
-  try { await document.fonts.load('150px Anton'); await document.fonts.load('30px "Space Mono"'); } catch(e) {}
-  var f = (p.fiche||{})[L] || {}, c = document.createElement('canvas'); c.width = PC_W; c.height = PC_H; var x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, PC_W, PC_H); x.fillStyle = '#000';
-  var M = 110, gauche = PC_W * 0.50;
-  // titre
-  var titre = String(f.titre || p.nom || 'PIÈCE').toUpperCase(), taille = 190;
-  x.font = taille + 'px Anton, Impact, "Arial Narrow", sans-serif';
-  while (x.measureText(titre).width > PC_W - 2*M && taille > 70) { taille -= 6; x.font = taille + 'px Anton, Impact, "Arial Narrow", sans-serif'; }
-  x.textBaseline = 'alphabetic'; x.fillText(titre, M, M + taille * 0.95);
-  var y = M + taille * 0.95 + 90;
-  // texte court en majuscules
-  x.font = '30px "Space Mono", "Courier New", monospace';
-  var court = String(f.court || f.resume || '').toUpperCase();
-  pcLignes(x, court, p.url ? gauche - M - 40 : PC_W * 0.62).forEach(function(l){ x.fillText(l, M, y); y += 44; });
-  y += 50;
-  // colonne gauche : dessin à plat (ou plan) + croquis ; colonne droite : photo
-  var photo = await pcImgCharge(p.url), croquis = await pcImgCharge(p.croquis), dessin = null;
-  if (p.plan && p.plan.positions && p.plan.positions.length && p.dessin && p.dessin.url) { var bl = await pcPlanBlob(p, false); dessin = await pcImgCharge(URL.createObjectURL(bl)); }
-  else dessin = await pcImgCharge(p.dessin && p.dessin.url);
-  var bas = PC_H - M - 70, hautG = bas - y;
-  var colG = photo ? gauche - M - 40 : PC_W - 2*M;
-  if (dessin && croquis) { var hd = Math.min(hautG * 0.55, colG * dessin.naturalHeight / dessin.naturalWidth); pcCaser(x, dessin, M, y, colG, hd, 'gauche'); pcCaser(x, croquis, M, y + hd + 50, colG * 0.6, hautG - hd - 50, 'gauche'); }
-  else if (dessin) pcCaser(x, dessin, M, y, colG, hautG, 'gauche');
-  else if (croquis) pcCaser(x, croquis, M, y, colG, hautG, 'gauche');
-  if (photo) pcCaser(x, photo, gauche, M + taille + 60, PC_W - gauche - M, bas - (M + taille + 60));
-  // pied : l'essentiel technique
-  var pierres = (p.pierres||[]).filter(function(g){ return +g.n > 0; }).map(function(g){ return g.n + ' × ' + g.type + ' ' + g.taille + ' mm'; }).join(' + ');
-  var pied = [p.format, p.matiere, p.finition, (L === 'fr' ? 'taille ' : 'size ') + (p.taille || '58'), pierres].filter(Boolean).join('  ·  ').toUpperCase();
-  x.font = '22px "Space Mono", "Courier New", monospace'; x.fillStyle = '#777';
-  x.fillText(pied, M, PC_H - M + 10);
-  x.textAlign = 'right'; x.fillText('MOOD COLLECTION · ORBE, SWITZERLAND · ' + (L === 'fr' ? 'FICHE FOURNISSEUR' : 'SUPPLIER SHEET'), PC_W - M, PC_H - M + 10); x.textAlign = 'left';
-  return c;
-}
-async function pcPageDetails(p, L){
-  var f = (p.fiche||{})[L] || {}, c = document.createElement('canvas'); c.width = PC_W; c.height = PC_H; var x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, PC_W, PC_H);
-  var T = L === 'fr' ? { car:'CARACTÉRISTIQUES', instr:'INSTRUCTIONS DE FABRICATION', ctrl:'CONTRÔLE QUALITÉ', conf:'À CONFIRMER', fich:'FICHIERS JOINTS' } : { car:'SPECIFICATIONS', instr:'MANUFACTURING INSTRUCTIONS', ctrl:'QUALITY CONTROL', conf:'TO BE CONFIRMED', fich:'ATTACHED FILES' };
-  var M = 110, col = (PC_W - 2*M - 80) / 2, X = M, y = M;
-  x.fillStyle = '#000'; x.font = '90px Anton, Impact, sans-serif'; x.fillText(String(f.titre || p.nom || '').toUpperCase(), M, y + 80); y += 160;
-  var y0 = y;
-  function titreSec(t){ if (y > PC_H - M - 150 && X === M) { X = M + col + 80; y = y0; } x.font = '26px "Space Mono", monospace'; x.fillStyle = '#9a8460'; x.fillText(t, X, y); y += 46; }
-  function ligne(t, puce){ x.font = '25px Poppins, Arial, sans-serif'; x.fillStyle = '#222';
-    pcLignes(x, (puce||'') + t, col).forEach(function(l){ if (y > PC_H - M) { X = M + col + 80; y = y0; } x.fillText(l, X, y); y += 36; }); y += 6; }
-  titreSec(T.car); (f.caracteristiques||[]).forEach(function(r){ ligne(r[0] + ' : ' + r[1]); }); y += 24;
-  if ((f.instructions||[]).length) { titreSec(T.instr); f.instructions.forEach(function(t, i){ ligne(t, (i+1) + '. '); }); y += 24; }
-  if ((f.controle||[]).length) { titreSec(T.ctrl); f.controle.forEach(function(t){ ligne(t, '• '); }); y += 24; }
-  if ((f.a_confirmer||[]).length) { titreSec(T.conf); f.a_confirmer.forEach(function(t){ ligne(t, '• '); }); y += 24; }
-  var noms = pcContenuDossier(p).map(function(e){ return e.nom; });
-  if (noms.length) { titreSec(T.fich); noms.forEach(function(t){ ligne(t, '• '); }); }
-  return c;
-}
-function pcNomFichier(s){ return String(s||'').replace(/[\\/:*?"<>|]+/g, '-').trim(); }
-function pcContenuDossier(p){
-  var n = pcNomFichier(p.nom || 'piece'), out = [];
-  if (p.dessin && p.dessin.svg) { out.push({ nom: 'dessin a plat - ' + n + '.ai', vecto: 'pdf' }); out.push({ nom: 'dessin a plat - ' + n + '.svg', url: p.dessin.svg }); }
-  if (p.dessin && p.dessin.url) out.push({ nom: 'dessin a plat - ' + n + '.png', url: p.dessin.url });
-  if (p.plan && p.plan.positions && p.plan.positions.length) out.push({ nom: 'plan de sertissage - ' + n + '.png', plan: true });
-  if (p.url) out.push({ nom: 'photo - ' + n + '.jpg', url: p.url });
-  if (p.croquis) out.push({ nom: 'croquis - ' + n + '.jpg', url: p.croquis });
-  (p.fichiers||[]).forEach(function(f){ if (p.dessin && f.url === p.dessin.svg) return; out.push({ nom: pcNomFichier(String(f.name||'fichier').replace(/ \(pour Illustrator\)$/, '')), url: f.url }); });
-  return out;
-}
-async function pcFichePdf(p){
-  await pcLib('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
-  var doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  var pages = [await pcPlanche(p, 'fr'), await pcPlanche(p, 'en'), await pcPageDetails(p, 'fr'), await pcPageDetails(p, 'en')];
-  pages.forEach(function(c, i){ if (i) doc.addPage('a4', 'landscape'); doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210); });
-  return doc.output('blob');
-}
-// le dessin à plat en fichier vectoriel que Illustrator ouvre (format PDF, extension .ai), à la vraie taille en mm
-async function pcDessinVecto(p){
-  await pcLib('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
-  await pcLib('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js');
-  var txt = pcAplatirSvg(await (await fetch(p.dessin.svg)).text());
-  var svg = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement;
-  var vb = (svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number), W = vb[2] || (p.dessin.mm||[])[0] || 69.1, H = vb[3] || (p.dessin.mm||[])[1] || 7.1;
-  var doc = new window.jspdf.jsPDF({ orientation: W > H ? 'landscape' : 'portrait', unit: 'mm', format: [W, H] });
-  var hote = document.createElement('div'); hote.style.cssText = 'position:fixed;left:-9999px;top:0'; hote.appendChild(svg); document.body.appendChild(hote);
-  try { await doc.svg(svg, { x: 0, y: 0, width: W, height: H }); } finally { hote.remove(); }
-  return doc.output('blob');
-}
-function pcTelecharger(bl, nom){ var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); }
-async function pcPdfFiche(){
-  var p = pcPiece(), at = document.getElementById('pc-fiche-attente'); at.textContent = ' ⏳ je prépare le PDF…';
-  try { pcTelecharger(await pcFichePdf(p), 'fiche fournisseur - ' + pcNomFichier(p.nom || 'piece') + ' (FR-EN).pdf'); at.textContent = ' ✓ PDF téléchargé'; }
-  catch(e) { at.textContent = ' ⚠️ ' + e.message; }
-}
-async function pcDossier(){
-  var p = pcPiece(), at = document.getElementById('pc-fiche-attente');
-  if (!p.fiche || !p.fiche.fr) { at.textContent = ' ⚠️ prépare d\'abord la fiche fournisseur'; return; }
-  at.textContent = ' ⏳ je rassemble le dossier…';
-  try {
-    await pcLib('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
-    var n = pcNomFichier(p.nom || 'piece'), zip = new window.JSZip(), dos = zip.folder('dossier fournisseur - ' + n), manque = [];
-    dos.file('fiche fournisseur - ' + n + ' (FR-EN).pdf', await pcFichePdf(p));
-    var liste = pcContenuDossier(p);
-    for (var i = 0; i < liste.length; i++) {
-      var e = liste[i]; at.textContent = ' ⏳ ' + e.nom + '…';
-      try {
-        if (e.vecto) dos.file(e.nom, await pcDessinVecto(p));
-        else if (e.plan) dos.file(e.nom, await pcPlanBlob(p, false));
-        else { var r = await fetch(e.url); if (!r.ok) throw 0; dos.file(e.nom, await r.blob()); }
-      } catch(err) { manque.push(e.nom); }
-    }
-    pcTelecharger(await zip.generateAsync({ type: 'blob' }), 'dossier fournisseur - ' + n + '.zip');
-    at.textContent = ' ✓ dossier téléchargé (' + (liste.length + 1 - manque.length) + ' fichiers)' + (manque.length ? ' — pas pu ajouter : ' + manque.join(', ') : '');
-  } catch(e) { at.textContent = ' ⚠️ ' + e.message; }
-}
-
-document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && PC.i >= 0) { e.stopImmediatePropagation(); pcFermer(); } }, true);
 </script>
 
 <!-- Modal édition produit -->
